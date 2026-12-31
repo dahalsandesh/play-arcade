@@ -35,6 +35,7 @@ import {
   WavelengthGame,
 } from '../games/CoupleGamesMore.jsx';
 import { CheckersGame } from '../games/GameCheckers.jsx';
+import { FinishSentenceGame, WhoIsMoreGame } from '../games/ViralCoupleGames.jsx';
 const GameRoadRash = lazy(() => import('../games/GameRoadRash.jsx'));
 
 const ALL_ROOM_GAMES = [
@@ -56,6 +57,8 @@ const ALL_ROOM_GAMES = [
   { id: 'stroop', title: 'Color Trap', img: '/games/mp-stroop.svg', min: 1, max: 30, tag: '30P' },
   { id: 'targets', title: 'Target Blitz', img: '/games/mp-targets.svg', min: 1, max: 30, tag: '30P' },
   { id: 'mduel', title: 'Memory Duel', img: '/games/mp-mduel.svg', min: 1, max: 30, tag: '30P' },
+  { id: 'whois', title: 'Who Is More?', img: '/games/mp-whois.svg', min: 2, max: 2, tag: '💕 2P' },
+  { id: 'finish', title: 'Finish Sentence', img: '/games/mp-finish.svg', min: 2, max: 2, tag: '💕 2P' },
   { id: 'wavelength', title: 'Sync Wavelength', img: '/games/mp-wavelength.svg', min: 2, max: 2, tag: '💕 2P' },
   { id: 'hockey', title: 'Air Hockey', img: '/games/mp-hockey.svg', min: 2, max: 2, tag: '2P' },
   { id: 'ttal', title: 'Two Truths & Lie', img: '/games/mp-ttal.svg', min: 2, max: 12, tag: '💕 2P+' },
@@ -420,6 +423,8 @@ export default function RoomPage() {
           {room?.game === 'hockey' && <AirHockeyGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'ttal' && <TwoTruthsGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'checkers' && <CheckersGame room={room} pid={profile.id} send={send} />}
+          {room?.game === 'whois' && <WhoIsMoreGame room={room} pid={profile.id} send={send} />}
+          {room?.game === 'finish' && <FinishSentenceGame room={room} pid={profile.id} send={send} />}
 
           <div className="flex flex-wrap items-center gap-1.5">
             {['🔥', '😂', '👏', '😱', '🍌', 'GG'].map((em) => (

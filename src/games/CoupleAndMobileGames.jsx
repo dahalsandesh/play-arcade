@@ -1,5 +1,5 @@
-import React from 'react';
-import { Heart, RotateCcw, Sparkles, Trophy, Zap } from 'lucide-react';
+import React, { useState } from 'react';
+import { Check, Copy, Heart, RotateCcw, Sparkles, Trophy, Zap } from 'lucide-react';
 import { sfx } from '../lib/sfx.js';
 
 // === 1. WOULD YOU RATHER? (Couple & Friends Mode) ===
@@ -9,6 +9,12 @@ export function WouldYouRatherGame({ room, pid, send }) {
   const pair = gs.pair || ['Option A', 'Option B'];
   const votes = Object.entries(gs.votes || {});
   const pct = gs.played > 0 ? Math.round((gs.matches / gs.played) * 100) : 0;
+  const [copied, setCopied] = useState(false);
+
+  const shareScore = async () => {
+    const txt = `We matched ${gs.matches}/${gs.played} (${pct}%) on Would You Rather! 💕 Play free: https://play.dahalsandesh.com.np/?cat=duel`;
+    try { await navigator.clipboard.writeText(txt); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* ignore */ }
+  };
 
   return (
     <div className="space-y-4">
@@ -33,7 +39,13 @@ export function WouldYouRatherGame({ room, pid, send }) {
       {gs.played > 0 && (
         <div className="flex items-center justify-between rounded-xl bg-rose-50 px-4 py-2 text-xs font-bold text-rose-800">
           <span>Compatibility / Match Rate</span>
-          <span className="font-mono-num">{gs.matches}/{gs.played} ({pct}%)</span>
+          <div className="flex items-center gap-2">
+            <span className="font-mono-num">{gs.matches}/{gs.played} ({pct}%)</span>
+            <button type="button" onClick={shareScore} className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2.5 py-0.5 text-[10px] font-bold text-white">
+              {copied ? <Check size={10} /> : <Copy size={10} />}
+              {copied ? 'Copied!' : 'Share'}
+            </button>
+          </div>
         </div>
       )}
 

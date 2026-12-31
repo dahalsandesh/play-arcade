@@ -45,6 +45,8 @@ const MULTI_GAMES = [
   { id: 'stroop', title: 'Color Trap', img: '/games/mp-stroop.svg', tag: '30P', group: 'party' },
   { id: 'targets', title: 'Target Blitz', img: '/games/mp-targets.svg', tag: '30P', group: 'party' },
   { id: 'mduel', title: 'Memory Duel', img: '/games/mp-mduel.svg', tag: '30P', group: 'party' },
+  { id: 'whois', title: 'Who Is More?', img: '/games/mp-whois.svg', tag: '💕 2P', group: 'duel' },
+  { id: 'finish', title: 'Finish Sentence', img: '/games/mp-finish.svg', tag: '💕 2P', group: 'duel' },
   { id: 'wavelength', title: 'Sync Wavelength', img: '/games/mp-wavelength.svg', tag: '💕 2P', group: 'duel' },
   { id: 'hockey', title: 'Air Hockey', img: '/games/mp-hockey.svg', tag: '2P', group: 'duel' },
   { id: 'ttal', title: 'Two Truths & Lie', img: '/games/mp-ttal.svg', tag: '💕 2P+', group: 'duel' },
@@ -262,7 +264,7 @@ export default function Home() {
             </button>
           }
         >
-          <div className={activeCat === 'duel' ? 'grid grid-cols-2 gap-3 sm:grid-cols-5 sm:gap-3.5' : gridCls}>
+          <div className={activeCat === 'duel' ? 'grid grid-cols-2 gap-3 sm:grid-cols-6 sm:gap-3.5' : gridCls}>
             {duelGames.map((g) => (
               <MultiCube key={g.id} game={g} onLaunch={() => setRoomModalOpen(true)} />
             ))}

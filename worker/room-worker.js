@@ -215,8 +215,58 @@ const VALID_GAMES = new Set([
   'draw', 'trivia', 'reaction', 'rps', 'ttt', 'bagchal',
   'emoji', 'highlow', 'stroop', 'targets', 'mduel', 'rash',
   'wyr', 'knowme', 'dots', 'thumbwar', 'likely', 'nblitz',
-  'wavelength', 'hockey', 'ttal', 'checkers',
+  'wavelength', 'hockey', 'ttal', 'checkers', 'whois', 'finish',
 ]);
+
+const WHOIS_PROMPTS = [
+  'Who fell in love first?',
+  'Who says "I love you" more often?',
+  'Who apologizes first after a fight?',
+  'Who is always 10 minutes late?',
+  'Who gets hangry faster?',
+  'Who spends more money online?',
+  'Who is the better cook?',
+  'Who falls asleep faster during movies?',
+  'Who takes longer to reply to texts?',
+  'Who steals the blanket at night?',
+  'Who plans the better dates?',
+  'Who is more dramatic when sick?',
+  'Who takes more photos on trips?',
+  'Who laughs at the worst possible moment?',
+  'Who keeps the room cleaner?',
+  'Who is more stubborn in an argument?',
+  'Who cries faster during emotional movies?',
+  'Who forgets where they put their phone?',
+  'Who gets scared more easily?',
+  'Who is better at keeping secrets?',
+  'Who spends more time scrolling Reels?',
+  'Who is more romantic?',
+  'Who gets lost even with Google Maps?',
+  'Who would survive longer in the wild?',
+];
+
+const FINISH_PROMPTS = [
+  'Our ideal lazy Sunday is ___',
+  'The first thing I noticed about you was ___',
+  'The food we never get tired of is ___',
+  'Our dream trip together is ___',
+  'The funniest memory we share is ___',
+  'You always make me laugh when you ___',
+  'If we won $100,000 today we would ___',
+  'Our song / vibe together feels like ___',
+  'The cutest habit you have is ___',
+  'At 2 AM we are most likely ___',
+  'In 5 years I hope we are ___',
+  'The one thing you always steal from me is ___',
+  'Our perfect rainy day activity is ___',
+  'When you are grumpy, the fastest fix is ___',
+  'If we had a pet together, we would name it ___',
+  'Our superpower as a team is ___',
+  'The best surprise you could give me is ___',
+  'A tiny thing that reminds me of you is ___',
+  'Our next date night should be ___',
+  'If our love story was a movie genre, it would be ___',
+];
 
 const WAVELENGTH_SPECTRUM = [
   ['Cheap Date', 'Luxury Date'],
@@ -689,6 +739,28 @@ export class GameRoom {
       const online = this.connectedPlayers();
       this.gameState = initCheckers(online[0]?.id || this.hostId, online[1]?.id || null);
       this.addSystemMsg('♟️ Checkers 1v1 started! Red moves first.');
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'whois') {
+      const deck = shuffle(WHOIS_PROMPTS);
+      this.gameState = {
+        idx: 0, deck, prompt: deck[0], total: deck.length,
+        phase: 'voting', votes: {}, matches: 0, played: 0,
+      };
+      this.addSystemMsg('👉 Who Is More? started! Point secretly!');
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'finish') {
+      const deck = shuffle(FINISH_PROMPTS);
+      this.gameState = {
+        idx: 0, deck, prompt: deck[0], total: deck.length,
+        phase: 'writing', answers: {}, round: 1,
+      };
+      this.addSystemMsg('💬 Finish My Sentence started!');
       this.broadcastState();
       return;
     }
@@ -1402,6 +1474,64 @@ export class GameRoom {
         this.broadcastState();
       } else if (msg.type === 'ck_next') {
         this.startGame('checkers');
+      }
+      return;
+    }
+
+    // --- WHO IS MORE? (Viral Couple Pointing Challenge!) ---
+    if (this.game === 'whois') {
+      const gs = this.gameState;
+      if (msg.type === 'whois_vote' && gs.phase === 'voting' && this.players.has(msg.targetId)) {
+        gs.votes[pid] = msg.targetId;
+        const needed = Math.max(2, this.connectedPlayers().length);
+        if (Object.keys(gs.votes).length >= needed) {
+          gs.phase = 'reveal';
+          gs.played += 1;
+          const vals = Object.values(gs.votes);
+          if (vals.every((v) => v === vals[0])) {
+            gs.matches += 1;
+            for (const id of Object.keys(gs.votes)) { const pl = this.players.get(id); if (pl) pl.score += 25; }
+            this.addSystemMsg('🎯 Both agreed! Total sync!');
+          }
+        }
+        this.broadcastState();
+      } else if (msg.type === 'whois_reveal' && gs.phase === 'voting') {
+        gs.phase = 'reveal';
+        if (Object.keys(gs.votes).length > 0) gs.played += 1;
+        const vals = Object.values(gs.votes);
+        if (vals.length >= 2 && vals.every((v) => v === vals[0])) gs.matches += 1;
+        this.broadcastState();
+      } else if (msg.type === 'whois_next') {
+        const deck = gs.deck || shuffle(WHOIS_PROMPTS);
+        const nextIdx = (gs.idx + 1) % deck.length;
+        gs.idx = nextIdx; gs.prompt = deck[nextIdx]; gs.votes = {}; gs.phase = 'voting';
+        this.broadcastState();
+      }
+      return;
+    }
+
+    // --- FINISH MY SENTENCE (Viral Share-Card Couple Game!) ---
+    if (this.game === 'finish') {
+      const gs = this.gameState;
+      if (msg.type === 'finish_submit' && gs.phase === 'writing') {
+        const text = String(msg.text || '').trim().slice(0, 70);
+        if (!text) return;
+        gs.answers[pid] = text;
+        const needed = Math.max(2, this.connectedPlayers().length);
+        if (Object.keys(gs.answers).length >= needed) {
+          gs.phase = 'reveal';
+          for (const id of Object.keys(gs.answers)) { const pl = this.players.get(id); if (pl) pl.score += 20; }
+        }
+        this.broadcastState();
+      } else if (msg.type === 'finish_reveal' && gs.phase === 'writing') {
+        gs.phase = 'reveal';
+        this.broadcastState();
+      } else if (msg.type === 'finish_next') {
+        const deck = gs.deck || shuffle(FINISH_PROMPTS);
+        const nextIdx = (gs.idx + 1) % deck.length;
+        gs.idx = nextIdx; gs.prompt = deck[nextIdx]; gs.answers = {}; gs.phase = 'writing';
+        gs.round = (gs.round || 1) + 1;
+        this.broadcastState();
       }
       return;
     }
