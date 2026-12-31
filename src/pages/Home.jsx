@@ -43,8 +43,8 @@ const MULTI_GAMES = [
   { id: 'stroop', title: 'Color Trap', img: '/games/mp-stroop.svg', tag: '30P' },
   { id: 'targets', title: 'Target Blitz', img: '/games/mp-targets.svg', tag: '30P' },
   { id: 'mduel', title: 'Memory Duel', img: '/games/mp-mduel.svg', tag: '30P' },
-  { id: 'bagchal', title: 'Bagchal 1v1', img: '/games/mp-bagchal.svg', tag: '2P' },
-  { id: 'ttt', title: 'Tic-Tac-Toe', img: '/games/mp-ttt.svg', tag: '2P' },
+  { id: 'bagchal', title: 'Bagchal 1v1', img: '/games/bagchal.webp', tag: '2P' },
+  { id: 'ttt', title: 'Tic-Tac-Toe', img: '/games/tic-tac-toe.svg', tag: '2P' },
 ];
 
 const CATEGORIES = [

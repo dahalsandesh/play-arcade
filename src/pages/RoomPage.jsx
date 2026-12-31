@@ -40,8 +40,8 @@ const ALL_ROOM_GAMES = [
   { id: 'stroop', title: 'Color Trap', img: '/games/mp-stroop.svg', min: 1, max: 30, tag: '30P' },
   { id: 'targets', title: 'Target Blitz', img: '/games/mp-targets.svg', min: 1, max: 30, tag: '30P' },
   { id: 'mduel', title: 'Memory Duel', img: '/games/mp-mduel.svg', min: 1, max: 30, tag: '30P' },
-  { id: 'bagchal', title: 'Bagchal 1v1', img: '/games/mp-bagchal.svg', min: 2, max: 2, tag: '2P' },
-  { id: 'ttt', title: 'Tic-Tac-Toe', img: '/games/mp-ttt.svg', min: 2, max: 2, tag: '2P' },
+  { id: 'bagchal', title: 'Bagchal 1v1', img: '/games/bagchal.webp', min: 2, max: 2, tag: '2P' },
+  { id: 'ttt', title: 'Tic-Tac-Toe', img: '/games/tic-tac-toe.svg', min: 2, max: 2, tag: '2P' },
 ];
 
 export default function RoomPage() {
