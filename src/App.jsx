@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, NavLink, Route, Routes } from 'react-router-dom';
+import { Link, Route, Routes, useLocation } from 'react-router-dom';
 import { Gamepad2, User, Volume2, VolumeX } from 'lucide-react';
 import { isSoundOn, setSoundOn } from './lib/sfx.js';
 import { AVATARS, getProfile, saveProfile } from './lib/profile.js';
@@ -25,15 +25,17 @@ import GameWhack from './games/GameWhack.jsx';
 import GameMeteor from './games/GameMeteor.jsx';
 
 const LINKS = [
-  ['/bagchal', 'Bagchal'],
-  ['/block-drop', 'Drop'],
-  ['/brick-breaker', 'Breaker'],
-  ['/space-defender', 'Invaders'],
-  ['/retro-pong', 'Pong'],
-  ['/2048', '2048'],
+  ['/', 'All', ''],
+  ['/?cat=retro', 'Retro CRT', 'retro'],
+  ['/?cat=strategy', 'Board & AI', 'strategy'],
+  ['/?cat=puzzle', 'Puzzle', 'puzzle'],
+  ['/?cat=multi', 'Party Rooms', 'multi'],
 ];
 
 export default function App() {
+  const location = useLocation();
+  const activeCat = new URLSearchParams(location.search).get('cat') || '';
+  const isHome = location.pathname === '/';
   const [sound, setSound] = useState(isSoundOn);
   const [profile, setProfile] = useState(getProfile);
   const [editOpen, setEditOpen] = useState(false);
@@ -64,17 +66,18 @@ export default function App() {
             <span className="font-display">Play Arcade</span>
           </Link>
           <nav className="hidden items-center gap-0.5 md:flex">
-            {LINKS.map(([to, label]) => (
-              <NavLink
-                key={to}
-                to={to}
-                className={({ isActive }) =>
-                  `rounded-full px-3 py-1.5 text-xs font-semibold transition ${isActive ? 'bg-[#18181b] text-white' : 'text-zinc-600 hover:bg-black/5'}`
-                }
-              >
-                {label}
-              </NavLink>
-            ))}
+            {LINKS.map(([to, label, cat]) => {
+              const active = isHome && activeCat === cat;
+              return (
+                <Link
+                  key={to}
+                  to={to}
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${active ? 'bg-[#18181b] text-white' : 'text-zinc-600 hover:bg-black/5'}`}
+                >
+                  {label}
+                </Link>
+              );
+            })}
           </nav>
           <div className="flex items-center gap-1.5">
             <button

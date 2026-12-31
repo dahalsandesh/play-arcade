@@ -156,10 +156,62 @@ const TRIVIA_BANK = [
   { q: 'Who wrote the Linux kernel originally?', opts: ['Ken Thompson', 'Linus Torvalds', 'Richard Stallman', 'Dennis Ritchie'], a: 1 },
 ];
 
+const EMOJI_PROMPTS = [
+  'Spider-Man', 'Coffee Break', 'Everest Trek', 'Pizza Night', 'Traffic Jam', 'Momo Party',
+  'Bug Fix', 'Rainy Day', 'Space Rocket', 'Movie Night', 'Birthday Cake', 'Late Flight',
+  'Football Match', 'Midnight Code', 'Power Cut', 'Cold Morning', 'Guitar Solo', 'Road Trip',
+  'Ice Cream', 'Campfire', 'Beach Sunset', 'Server Crash', 'Gold Medal', 'Magic Trick',
+  'Sushi Roll', 'Bicycle Race', 'Jungle Safari', 'Snowfall', 'Tea Time', 'Treasure Map',
+];
+
+const STROOP_COLORS = [
+  { name: 'RED', hex: '#ef4444' },
+  { name: 'BLUE', hex: '#3b82f6' },
+  { name: 'GREEN', hex: '#22c55e' },
+  { name: 'YELLOW', hex: '#eab308' },
+];
+
+const MDUEL_SYMBOLS = ['🚀', '🔥', '💎', '🎯', '⚡', '🐼', '🎸', '🍕'];
+
+function makeStroopRound(round) {
+  const word = randFrom(STROOP_COLORS);
+  const ink = randFrom(STROOP_COLORS.filter((c) => c.name !== word.name));
+  return { round, maxRounds: 10, word: word.name, inkName: ink.name, inkHex: ink.hex, phase: 'playing', answered: {}, winnerName: '' };
+}
+
+function makeTarget(scoreMap) {
+  const r = Math.random();
+  const kind = r < 0.2 ? 'gold' : r < 0.34 ? 'bomb' : 'green';
+  return {
+    id: `${Date.now()}-${Math.random()}`,
+    x: 12 + Math.floor(Math.random() * 76),
+    y: 14 + Math.floor(Math.random() * 72),
+    kind,
+    points: kind === 'gold' ? 20 : kind === 'bomb' ? -10 : 10,
+    scores: scoreMap || {},
+    lastHit: '',
+    winnerName: '',
+  };
+}
+
+function makeDeckCard() {
+  const val = 1 + Math.floor(Math.random() * 13);
+  const suit = randFrom(['♠', '♥', '♦', '♣']);
+  return { val, label: ({ 1: 'A', 11: 'J', 12: 'Q', 13: 'K' }[val] || String(val)), suit };
+}
+
+function makeMduelCards() {
+  return shuffle(MDUEL_SYMBOLS.flatMap((sym, i) => [
+    { id: `${i}a`, sym, matchedBy: null, color: null },
+    { id: `${i}b`, sym, matchedBy: null, color: null },
+  ]));
+}
+
 const ARENA_COLORS = ['#f97316', '#3b82f6', '#10b981', '#ec4899', '#eab308', '#a855f7', '#06b6d4', '#ef4444'];
 const VALID_GAMES = new Set([
   'lobby', 'typing', 'arena', 'rush', 'tug', 'impostor', 'bomb', 'buzzer',
   'draw', 'trivia', 'reaction', 'rps', 'ttt', 'bagchal',
+  'emoji', 'highlow', 'stroop', 'targets', 'mduel',
 ]);
 
 const randFrom = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -265,6 +317,10 @@ export class GameRoom {
       delete gs.secretPlace;
       delete gs.secretHint;
     }
+    if (this.game === 'emoji' && gs.phase === 'guessing') {
+      gs.wordHint = String(gs.word || '').replace(/[A-Za-z]/g, '_');
+      delete gs.word;
+    }
     return { hostId: this.hostId, game: this.game, players, chat: this.chat.slice(-25), gameState: gs };
   }
 
@@ -273,6 +329,9 @@ export class GameRoom {
     for (const [ws, pid] of this.sessions.entries()) {
       const payload = { type: 'state', ...base };
       if (this.game === 'draw' && this.gameState.drawerId === pid && this.gameState.word) {
+        payload.secretWord = this.gameState.word;
+      }
+      if (this.game === 'emoji' && this.gameState.giverId === pid && this.gameState.word) {
         payload.secretWord = this.gameState.word;
       }
       if (this.game === 'impostor' && this.gameState.phase !== 'reveal') {
@@ -364,6 +423,38 @@ export class GameRoom {
 
     if (game === 'bagchal') {
       this.gameState = initBagchal(online[0]?.id || null, online[1]?.id || null);
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'emoji') {
+      const giverId = online[0]?.id || null;
+      this.gameState = { giverId, word: randFrom(EMOJI_PROMPTS), clues: [], guessedIds: [], phase: 'guessing', lastWord: '' };
+      this.addSystemMsg(`${this.players.get(giverId)?.name || 'Player'} is sending Emoji clues!`);
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'highlow') {
+      this.gameState = { card: makeDeckCard(), prevCard: null, bets: {}, streaks: {}, phase: 'betting', round: 1, lastNote: 'Pick Higher or Lower!' };
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'stroop') {
+      this.gameState = { ...makeStroopRound(1), roundScores: {} };
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'targets') {
+      this.gameState = makeTarget({});
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'mduel') {
+      this.gameState = { cards: makeMduelCards(), scores: {}, winnerName: '', round: 1 };
       this.broadcastState();
       return;
     }
@@ -481,9 +572,175 @@ export class GameRoom {
           return;
         }
       }
+      if (this.game === 'emoji' && this.gameState.phase === 'guessing' && pid !== this.gameState.giverId && !this.gameState.guessedIds.includes(pid)) {
+        const cleanGuess = text.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const cleanWord = String(this.gameState.word || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (cleanGuess && cleanGuess === cleanWord) {
+          p.score += 40;
+          const giver = this.players.get(this.gameState.giverId);
+          if (giver) giver.score += 20;
+          this.gameState.guessedIds.push(pid);
+          this.addSystemMsg(`🎉 ${p.name} cracked the Emoji Code! (+40)`);
+          const needed = Math.max(1, this.connectedPlayers().filter((x) => x.id !== this.gameState.giverId).length);
+          if (this.gameState.guessedIds.length >= needed) {
+            this.gameState.lastWord = this.gameState.word;
+            this.gameState.phase = 'reveal';
+          }
+          this.broadcastState();
+          return;
+        }
+      }
       this.chat.push({ id: `${Date.now()}-${Math.random()}`, playerId: pid, name: p.name, avatar: p.avatar, text, at: Date.now() });
       if (this.chat.length > 40) this.chat.shift();
       this.broadcastState();
+      return;
+    }
+
+    // --- EMOJI CODE ---
+    if (this.game === 'emoji') {
+      const gs = this.gameState;
+      if (msg.type === 'emoji_clue' && pid === gs.giverId && gs.phase === 'guessing') {
+        const em = String(msg.emoji || '').slice(0, 8);
+        if (em && gs.clues.length < 6) {
+          gs.clues.push(em);
+          this.broadcastState();
+        }
+      } else if (msg.type === 'emoji_clear' && pid === gs.giverId) {
+        gs.clues = [];
+        this.broadcastState();
+      } else if (msg.type === 'emoji_reveal') {
+        gs.lastWord = gs.word;
+        gs.phase = 'reveal';
+        this.broadcastState();
+      } else if (msg.type === 'emoji_next') {
+        const online = this.connectedPlayers();
+        const idx = online.findIndex((x) => x.id === gs.giverId);
+        const nextGiver = online[(idx + 1) % Math.max(1, online.length)]?.id || pid;
+        this.gameState = { giverId: nextGiver, word: randFrom(EMOJI_PROMPTS.filter((w) => w !== gs.lastWord)), clues: [], guessedIds: [], phase: 'guessing', lastWord: '' };
+        this.addSystemMsg(`${this.players.get(nextGiver)?.name || 'Player'} is sending Emoji clues!`);
+        this.broadcastState();
+      }
+      return;
+    }
+
+    // --- HIGHER OR LOWER ---
+    if (this.game === 'highlow') {
+      const gs = this.gameState;
+      if (msg.type === 'hl_bet' && gs.phase === 'betting') {
+        const pick = msg.pick === 'higher' ? 'higher' : 'lower';
+        gs.bets[pid] = pick;
+        const needed = Math.max(1, this.connectedPlayers().length);
+        if (Object.keys(gs.bets).length >= needed) {
+          const nextCard = makeDeckCard();
+          const prev = gs.card;
+          const diff = nextCard.val - prev.val;
+          const winners = [];
+          for (const [id, b] of Object.entries(gs.bets)) {
+            const win = diff === 0 || (diff > 0 && b === 'higher') || (diff < 0 && b === 'lower');
+            if (win) {
+              gs.streaks[id] = (gs.streaks[id] || 0) + 1;
+              const pl = this.players.get(id);
+              if (pl) { pl.score += 15 + Math.min(20, gs.streaks[id] * 5); winners.push(pl.name); }
+            } else {
+              gs.streaks[id] = 0;
+            }
+          }
+          gs.prevCard = prev;
+          gs.card = nextCard;
+          gs.bets = {};
+          gs.round += 1;
+          gs.lastNote = diff === 0 ? `Tie (${nextCard.label})! Everyone keeps streak.` : `${prev.label} → ${nextCard.label} (${diff > 0 ? 'HIGHER' : 'LOWER'}) · ${winners.length ? `${winners.join(', ')} ✓` : 'Nobody got it!'}`;
+        }
+        this.broadcastState();
+      } else if (msg.type === 'hl_next') {
+        this.startGame('highlow');
+      }
+      return;
+    }
+
+    // --- COLOR TRAP (STROOP SPRINT) ---
+    if (this.game === 'stroop') {
+      const gs = this.gameState;
+      if (msg.type === 'stroop_pick' && gs.phase === 'playing' && !gs.answered[pid]) {
+        const ok = String(msg.color || '') === gs.inkName;
+        gs.answered[pid] = ok ? 'ok' : 'bad';
+        if (ok) {
+          const isFirst = Object.values(gs.answered).filter((v) => v === 'ok').length === 1;
+          const pts = isFirst ? 25 : 12;
+          p.score += pts;
+          gs.roundScores[pid] = (gs.roundScores[pid] || 0) + pts;
+          if (isFirst) {
+            gs.winnerName = `${p.name} (+${pts})`;
+            if (gs.round >= gs.maxRounds) {
+              gs.phase = 'done';
+              const top = Object.entries(gs.roundScores).sort((a, b) => b[1] - a[1])[0];
+              if (top && this.players.get(top[0])) this.players.get(top[0]).wins += 1;
+            } else {
+              this.timers.push(setTimeout(() => {
+                if (this.game === 'stroop' && this.gameState.phase === 'playing') {
+                  this.gameState = { ...makeStroopRound(gs.round + 1), roundScores: gs.roundScores };
+                  this.broadcastState();
+                }
+              }, 750));
+            }
+          }
+        } else {
+          p.score = Math.max(0, p.score - 5);
+        }
+        this.broadcastState();
+      } else if (msg.type === 'stroop_next') {
+        this.startGame('stroop');
+      }
+      return;
+    }
+
+    // --- TARGET BLITZ ---
+    if (this.game === 'targets') {
+      const gs = this.gameState;
+      if (msg.type === 'target_hit' && msg.id === gs.id && !gs.winnerName) {
+        const delta = gs.points || 10;
+        gs.scores[pid] = Math.max(0, (gs.scores[pid] || 0) + delta);
+        p.score = Math.max(0, p.score + delta);
+        if (gs.scores[pid] >= 120) {
+          gs.winnerName = p.name;
+          p.wins += 1;
+          this.addSystemMsg(`🎯 ${p.name} won Target Blitz (120 pts)!`);
+          this.broadcastState();
+        } else {
+          const next = makeTarget(gs.scores);
+          next.lastHit = `${p.name} ${delta > 0 ? `+${delta}` : delta}`;
+          this.gameState = next;
+          this.broadcastState();
+        }
+      } else if (msg.type === 'target_next') {
+        this.startGame('targets');
+      }
+      return;
+    }
+
+    // --- MEMORY DUEL ---
+    if (this.game === 'mduel') {
+      const gs = this.gameState;
+      if (msg.type === 'mduel_claim' && !gs.winnerName) {
+        const i1 = Number(msg.a), i2 = Number(msg.b);
+        const c1 = gs.cards[i1], c2 = gs.cards[i2];
+        if (c1 && c2 && i1 !== i2 && !c1.matchedBy && !c2.matchedBy && c1.sym === c2.sym) {
+          const col = ARENA_COLORS[[...this.players.keys()].indexOf(pid) % ARENA_COLORS.length];
+          c1.matchedBy = p.name; c1.color = col;
+          c2.matchedBy = p.name; c2.color = col;
+          gs.scores[pid] = (gs.scores[pid] || 0) + 1;
+          p.score += 25;
+          if (gs.cards.every((c) => c.matchedBy)) {
+            const top = Object.entries(gs.scores).sort((a, b) => b[1] - a[1])[0];
+            gs.winnerName = top ? (this.players.get(top[0])?.name || 'Winner') : p.name;
+            if (top && this.players.get(top[0])) this.players.get(top[0]).wins += 1;
+            this.addSystemMsg(`🧩 ${gs.winnerName} won Memory Duel!`);
+          }
+          this.broadcastState();
+        }
+      } else if (msg.type === 'mduel_next') {
+        this.startGame('mduel');
+      }
       return;
     }
 

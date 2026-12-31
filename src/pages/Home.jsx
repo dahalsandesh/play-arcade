@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronDown, Plus, Users, X } from 'lucide-react';
 import { getBest } from '../lib/sfx.js';
 import { randomRoomCode } from '../lib/profile.js';
@@ -38,6 +38,11 @@ const MULTI_GAMES = [
   { id: 'trivia', title: 'Trivia Sprint', img: '/games/mp-trivia.svg', tag: '30P' },
   { id: 'reaction', title: 'Reaction Duel', img: '/games/mp-reaction.svg', tag: '30P' },
   { id: 'rps', title: 'RPS Showdown', img: '/games/mp-rps.svg', tag: '30P' },
+  { id: 'emoji', title: 'Emoji Code', img: '/games/mp-emoji.svg', tag: '30P' },
+  { id: 'highlow', title: 'Higher/Lower', img: '/games/mp-highlow.svg', tag: '30P' },
+  { id: 'stroop', title: 'Color Trap', img: '/games/mp-stroop.svg', tag: '30P' },
+  { id: 'targets', title: 'Target Blitz', img: '/games/mp-targets.svg', tag: '30P' },
+  { id: 'mduel', title: 'Memory Duel', img: '/games/mp-mduel.svg', tag: '30P' },
   { id: 'bagchal', title: 'Bagchal 1v1', img: '/games/mp-bagchal.svg', tag: '2P' },
   { id: 'ttt', title: 'Tic-Tac-Toe', img: '/games/mp-ttt.svg', tag: '2P' },
 ];
@@ -118,8 +123,14 @@ function Section({ title, count, open, onToggle, right, children }) {
 
 export default function Home() {
   const nav = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const isTouchMobile = useIsTouchMobile();
-  const [activeCat, setActiveCat] = useState('all');
+  const urlCat = searchParams.get('cat') || 'all';
+  const activeCat = CATEGORIES.some(([k]) => k === urlCat) ? urlCat : 'all';
+  const setActiveCat = (cat) => {
+    if (cat === 'all') setSearchParams({});
+    else setSearchParams({ cat });
+  };
   const [roomModalOpen, setRoomModalOpen] = useState(false);
   const [joinCode, setJoinCode] = useState('');
   const [showDesktopGames, setShowDesktopGames] = useState(false);

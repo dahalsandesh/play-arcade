@@ -14,6 +14,13 @@ import {
   TugGame,
   TypingRaceGame,
 } from '../games/PartyGames.jsx';
+import {
+  EmojiCodeGame,
+  HighLowGame,
+  MemoryDuelGame,
+  StroopGame,
+  TargetBlitzGame,
+} from '../games/PartyGamesMore.jsx';
 
 const ALL_ROOM_GAMES = [
   { id: 'typing', title: '⌨️ Typing Race', desc: 'Live nitro typing speed race + WPM track', min: 1, max: 30, tag: 'Desktop', desktopOnly: true },
@@ -27,6 +34,11 @@ const ALL_ROOM_GAMES = [
   { id: 'trivia', title: '🧠 Trivia Sprint', desc: 'Tech, Nepal & world timed quiz', min: 1, max: 30, tag: 'Up to 30' },
   { id: 'reaction', title: '⚡ Reaction Duel', desc: 'Wait for green — ms leaderboard', min: 1, max: 30, tag: 'Up to 30' },
   { id: 'rps', title: '✂️ RPS Showdown', desc: 'Simultaneous secret picks for everyone', min: 2, max: 30, tag: 'Up to 30' },
+  { id: 'emoji', title: '😄 Emoji Code', desc: 'Send emoji clues — chat races to guess', min: 2, max: 30, tag: 'Up to 30' },
+  { id: 'highlow', title: '🃏 Higher or Lower', desc: 'Card streak duel for the whole room', min: 1, max: 30, tag: 'Up to 30' },
+  { id: 'stroop', title: '🎨 Color Trap', desc: 'Tap the INK color, not the word!', min: 1, max: 30, tag: 'Up to 30' },
+  { id: 'targets', title: '🎯 Target Blitz', desc: 'Race to hit live popping bullseyes', min: 1, max: 30, tag: 'Up to 30' },
+  { id: 'mduel', title: '🧩 Memory Duel', desc: 'Shared 4×4 board live pair race', min: 1, max: 30, tag: 'Up to 30' },
   { id: 'bagchal', title: '🐯 Bagchal 1v1', desc: 'Traditional Nepal Tigers & Goats online', min: 2, max: 2, tag: '2 Players' },
   { id: 'ttt', title: '❌ Tic-Tac-Toe 1v1', desc: 'Classic head-to-head + spectators', min: 2, max: 2, tag: '2 Players' },
 ];
@@ -71,7 +83,7 @@ export default function RoomPage() {
         if (msg.type === 'state') {
           setRoom(msg);
           if (msg.secretWord) setSecretWord(msg.secretWord);
-          else if (msg.game !== 'draw') setSecretWord('');
+          else if (msg.game !== 'draw' && msg.game !== 'emoji') setSecretWord('');
           if (msg.impostorRole) setImpostorRole(msg.impostorRole);
           else if (msg.game !== 'impostor') setImpostorRole(null);
           strokesRef.current = msg.gameState?.strokes || [];
@@ -307,6 +319,11 @@ export default function RoomPage() {
           {room?.game === 'reaction' && <ReactionGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'trivia' && <TriviaGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'rps' && <RpsGame room={room} pid={profile.id} send={send} />}
+          {room?.game === 'emoji' && <EmojiCodeGame room={room} pid={profile.id} secretWord={secretWord} send={send} />}
+          {room?.game === 'highlow' && <HighLowGame room={room} pid={profile.id} send={send} />}
+          {room?.game === 'stroop' && <StroopGame room={room} pid={profile.id} send={send} />}
+          {room?.game === 'targets' && <TargetBlitzGame room={room} pid={profile.id} send={send} />}
+          {room?.game === 'mduel' && <MemoryDuelGame room={room} send={send} />}
 
           <div className="flex flex-wrap items-center gap-1.5">
             {['🔥', '😂', '👏', '😱', '🍌', 'GG'].map((em) => (
