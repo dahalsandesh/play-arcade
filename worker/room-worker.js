@@ -829,8 +829,8 @@ export class GameRoom {
         const dir = msg.dir === 'left' ? -1 : 1; // -1 left, +1 right
         me.attack = `${kind}_${dir < 0 ? 'l' : 'r'}`;
         me.attackUntil = Date.now() + 340;
-        const reachDist = kind === 'kick' ? 115 : 85;
-        const reachLane = kind === 'kick' ? 0.62 : 0.45;
+        const reachDist = kind === 'kick' ? 14 : 11;
+        const reachLane = kind === 'kick' ? 0.65 : 0.48;
         const dmg = kind === 'kick' ? 35 : 22;
 
         let hitSomeone = false;

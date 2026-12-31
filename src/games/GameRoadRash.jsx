@@ -1,172 +1,514 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
 import { Flame, RotateCcw, Trophy } from 'lucide-react';
 import { isSoundOn, sfx } from '../lib/sfx.js';
 
-const W = 560;
-const H = 360;
-const HORIZON = 148;
-const ROAD_W = 540;
+// Shared deterministic highway curvature & elevation (identical across all players)
+const ROAD_HALF_W = 8.4; // total asphalt width = 16.8 units (4 lanes)
+const LANE_SCALE = 6.2; // maps normalized lane [-0.95..0.95] -> world X offset
 
-// Deterministic traffic generator from room seed so EVERY player sees the same cars
-function getTrafficCar(idx, seed) {
+function roadCurveX(d, seed) {
+  const s = (seed % 97) * 0.13;
+  return (
+    Math.sin(d * 0.0022 + s) * 18 +
+    Math.sin(d * 0.0051 + s * 1.9) * 7.5
+  );
+}
+
+function roadHillY(d, seed) {
+  const s = (seed % 53) * 0.21;
+  return Math.sin(d * 0.0031 + s) * 3.8 + Math.cos(d * 0.0014) * 1.8;
+}
+
+// Deterministic traffic generator from room seed so EVERY player dodges the same cars
+function getTrafficDef(idx, seed) {
   const h = Math.abs(Math.sin(idx * 12.9898 + seed * 78.233) * 43758.5453) % 1;
   const h2 = Math.abs(Math.sin(idx * 41.21 + seed * 19.7) * 19283.1) % 1;
-  const lane = [-0.62, -0.22, 0.22, 0.62][Math.floor(h * 4)];
-  const baseDist = 320 + idx * 240;
-  const speed = 38 + h2 * 34;
-  const color = ['#ef4444', '#38bdf8', '#facc15', '#a855f7', '#e2e8f0'][Math.floor(h2 * 5)];
-  return { id: idx, lane, baseDist, speed, color };
+  const lanes = [-0.66, -0.22, 0.22, 0.66];
+  const lane = lanes[Math.floor(h * 4)];
+  const baseDist = 260 + idx * 145;
+  const speed = 34 + h2 * 36;
+  const palette = [0xdc2626, 0x2563eb, 0xf59e0b, 0x10b981, 0xe5e7eb, 0x7c3aed];
+  const color = palette[Math.floor(h2 * palette.length)];
+  const isTruck = h > 0.72;
+  return { id: idx, lane, baseDist, speed, color, isTruck };
 }
 
-function drawRider(ctx, x, y, scale, color, tilt, attack, isMe, hp, label, stunned) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
-  if (stunned) {
-    ctx.rotate(Math.sin(performance.now() / 60) * 0.45);
-    ctx.globalAlpha = 0.72;
-  } else {
-    ctx.rotate(tilt * 0.22);
+function createAsphaltTexture() {
+  const cv = document.createElement('canvas');
+  cv.width = 512;
+  cv.height = 512;
+  const ctx = cv.getContext('2d');
+
+  // Base asphalt gradient with subtle tire wear bands
+  ctx.fillStyle = '#2c2f36';
+  ctx.fillRect(0, 0, 512, 512);
+  ctx.fillStyle = 'rgba(15,17,21,0.34)';
+  [90, 200, 312, 422].forEach((x) => ctx.fillRect(x - 18, 0, 36, 512));
+
+  // Fine asphalt grain
+  for (let i = 0; i < 6500; i++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    const v = 35 + Math.floor(Math.random() * 45);
+    ctx.fillStyle = `rgba(${v},${v + 2},${v + 5},0.35)`;
+    ctx.fillRect(x, y, 2, 2);
   }
 
-  // Contact shadow
-  ctx.fillStyle = 'rgba(0,0,0,0.45)';
-  ctx.beginPath();
-  ctx.ellipse(0, 6, 26, 8, 0, 0, Math.PI * 2);
-  ctx.fill();
+  // White shoulder stripes
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(14, 0, 10, 512);
+  ctx.fillRect(488, 0, 10, 512);
 
-  // Rear tire
-  ctx.fillStyle = '#09090b';
-  ctx.fillRect(-10, -20, 20, 28);
-  ctx.fillStyle = '#27272a';
-  ctx.fillRect(-6, -16, 12, 20);
+  // Double yellow center divider
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(247, 0, 6, 512);
+  ctx.fillRect(259, 0, 6, 512);
 
-  // Bike fairing & glowing taillights
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(-18, -14);
-  ctx.lineTo(18, -14);
-  ctx.lineTo(12, -38);
-  ctx.lineTo(-12, -38);
-  ctx.closePath();
-  ctx.fill();
+  // Dashed lane lines
+  ctx.fillStyle = 'rgba(248,250,252,0.75)';
+  for (let y = 0; y < 512; y += 64) {
+    ctx.fillRect(130, y, 6, 30);
+    ctx.fillRect(376, y, 6, 30);
+  }
 
-  ctx.fillStyle = '#ff2a55';
-  ctx.shadowColor = '#ff2a55';
-  ctx.shadowBlur = isMe ? 10 : 4;
-  ctx.fillRect(-10, -24, 20, 6);
-  ctx.shadowBlur = 0;
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  return tex;
+}
 
-  // Exhaust flame when attacking or fast
-  if (isMe) {
-    ctx.fillStyle = '#fb923c';
+function createSkyTexture() {
+  const cv = document.createElement('canvas');
+  cv.width = 512;
+  cv.height = 512;
+  const ctx = cv.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 512);
+  g.addColorStop(0.0, '#1e3a8a');
+  g.addColorStop(0.32, '#3b82f6');
+  g.addColorStop(0.56, '#f97316');
+  g.addColorStop(0.74, '#fbbf24');
+  g.addColorStop(1.0, '#fef3c7');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle clouds
+  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+  for (let i = 0; i < 16; i++) {
+    const cx = Math.random() * 512;
+    const cy = 120 + Math.random() * 150;
     ctx.beginPath();
-    ctx.moveTo(-15, -4);
-    ctx.lineTo(-11, -12);
-    ctx.lineTo(-19, -12);
+    ctx.ellipse(cx, cy, 38 + Math.random() * 55, 8 + Math.random() * 10, 0, 0, Math.PI * 2);
     ctx.fill();
   }
+  const tex = new THREE.CanvasTexture(cv);
+  return tex;
+}
 
-  // Rider jacket & shoulders
-  ctx.fillStyle = isMe ? '#18181b' : '#27272a';
+function makeNameSprite(text, hp = 100) {
+  const cv = document.createElement('canvas');
+  cv.width = 256;
+  cv.height = 72;
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, 256, 72);
+  ctx.fillStyle = 'rgba(15,23,42,0.78)';
   ctx.beginPath();
-  ctx.roundRect(-16, -64, 32, 30, 8);
+  ctx.roundRect(18, 6, 220, 40, 12);
   ctx.fill();
-  ctx.fillStyle = color;
-  ctx.fillRect(-14, -60, 28, 7);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 22px Inter, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text.slice(0, 14), 128, 26);
 
-  // Animated Kick leg extension
-  if (attack && attack.startsWith('kick')) {
-    const side = attack.endsWith('_l') ? -1 : 1;
-    ctx.strokeStyle = '#18181b';
-    ctx.lineWidth = 10;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(side * 12, -34);
-    ctx.lineTo(side * 52, -26);
-    ctx.stroke();
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(side * 46 - 7, -34, 14, 14);
-  }
+  // HP bar
+  ctx.fillStyle = 'rgba(0,0,0,0.7)';
+  ctx.fillRect(42, 52, 172, 10);
+  ctx.fillStyle = hp > 50 ? '#22c55e' : hp > 25 ? '#f59e0b' : '#ef4444';
+  ctx.fillRect(42, 52, Math.max(0, (172 * hp) / 100), 10);
 
-  // Animated Punch arm swing
-  if (attack && attack.startsWith('punch')) {
-    const side = attack.endsWith('_l') ? -1 : 1;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 9;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(side * 14, -56);
-    ctx.lineTo(side * 50, -58);
-    ctx.stroke();
-    ctx.fillStyle = '#fde047';
-    ctx.beginPath();
-    ctx.arc(side * 54, -58, 9, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  const tex = new THREE.CanvasTexture(cv);
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const sp = new THREE.Sprite(mat);
+  sp.scale.set(2.8, 0.78, 1);
+  sp.position.set(0, 3.05, 0);
+  sp.userData = { cv, ctx, tex, text, hp };
+  return sp;
+}
 
-  // Glossy retro helmet + visor
-  ctx.fillStyle = isMe ? '#fafafa' : '#e2e8f0';
+function updateNameSprite(sp, text, hp) {
+  if (!sp?.userData) return;
+  if (sp.userData.hp === hp && sp.userData.text === text) return;
+  const { cv, ctx, tex } = sp.userData;
+  sp.userData.text = text;
+  sp.userData.hp = hp;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = 'rgba(15,23,42,0.78)';
   ctx.beginPath();
-  ctx.arc(0, -76, 13, 0, Math.PI * 2);
+  ctx.roundRect(18, 6, 220, 40, 12);
   ctx.fill();
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(-8, -80, 16, 6);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 22px Inter, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text.slice(0, 14), 128, 26);
+  ctx.fillStyle = 'rgba(0,0,0,0.7)';
+  ctx.fillRect(42, 52, 172, 10);
+  ctx.fillStyle = hp > 50 ? '#22c55e' : hp > 25 ? '#f59e0b' : '#ef4444';
+  ctx.fillRect(42, 52, Math.max(0, (172 * hp) / 100), 10);
+  tex.needsUpdate = true;
+}
 
-  ctx.restore();
+// Sculpted 3D articulated motorcycle + leather-jacket rider with punch/kick limbs
+function buildBikeGroup(colorHex = '#ef4444', isMe = false, label = '') {
+  const group = new THREE.Group();
+  const bodyColor = new THREE.Color(colorHex);
 
-  // Floating name & HP bar for rival riders
+  const paintMat = new THREE.MeshStandardMaterial({ color: bodyColor, metalness: 0.45, roughness: 0.25 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x18181b, metalness: 0.3, roughness: 0.65 });
+  const metalMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.22 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0c, roughness: 0.92 });
+  const jacketMat = new THREE.MeshStandardMaterial({ color: isMe ? 0x111827 : 0x1f2937, roughness: 0.72 });
+  const jeansMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.85 });
+
+  // Ground contact shadow
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(1.15, 20),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.38, depthWrite: false })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.scale.set(0.72, 1.55, 1);
+  shadow.position.y = 0.04;
+  group.add(shadow);
+
+  // Bike + Rider tilt container
+  const tilt = new THREE.Group();
+  group.add(tilt);
+
+  // Wheels (actually spin!)
+  const wheelGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.28, 16);
+  wheelGeo.rotateZ(Math.PI / 2);
+  const rearWheel = new THREE.Mesh(wheelGeo, tireMat);
+  rearWheel.position.set(0, 0.46, 1.0);
+  const frontWheel = new THREE.Mesh(wheelGeo, tireMat);
+  frontWheel.position.set(0, 0.46, -1.05);
+  tilt.add(rearWheel, frontWheel);
+
+  // Wheel rims
+  const rimGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.3, 10);
+  rimGeo.rotateZ(Math.PI / 2);
+  const rearRim = new THREE.Mesh(rimGeo, metalMat);
+  rearRim.position.copy(rearWheel.position);
+  const frontRim = new THREE.Mesh(rimGeo, metalMat);
+  frontRim.position.copy(frontWheel.position);
+  tilt.add(rearRim, frontRim);
+
+  // Lower chassis / engine block
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.56, 1.65), darkMat);
+  chassis.position.set(0, 0.68, 0.02);
+  tilt.add(chassis);
+
+  // Sculpted sportbike fairing + tail cowl + fuel tank
+  const fairing = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.5, 1.2), paintMat);
+  fairing.position.set(0, 1.02, -0.45);
+  fairing.rotation.x = 0.14;
+  tilt.add(fairing);
+
+  const tank = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.42, 0.85), paintMat);
+  tank.position.set(0, 1.18, -0.15);
+  tilt.add(tank);
+
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.32, 0.92), paintMat);
+  tail.position.set(0, 1.06, 0.82);
+  tail.rotation.x = -0.16;
+  tilt.add(tail);
+
+  // Windshield
+  const windshield = new THREE.Mesh(
+    new THREE.BoxGeometry(0.52, 0.46, 0.08),
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55, metalness: 0.8, roughness: 0.1 })
+  );
+  windshield.position.set(0, 1.38, -0.82);
+  windshield.rotation.x = -0.58;
+  tilt.add(windshield);
+
+  // Handlebars
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.08, 8), metalMat);
+  bar.rotation.z = Math.PI / 2;
+  bar.position.set(0, 1.36, -0.58);
+  tilt.add(bar);
+
+  // Glowing twin taillights
+  const tailLight = new THREE.Mesh(
+    new THREE.BoxGeometry(0.42, 0.14, 0.08),
+    new THREE.MeshBasicMaterial({ color: 0xff1e42 })
+  );
+  tailLight.position.set(0, 1.04, 1.28);
+  tilt.add(tailLight);
+
+  // Exhaust pipes + animated nitro flames
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.0 });
+  const flameGeo = new THREE.ConeGeometry(0.14, 0.95, 8);
+  flameGeo.rotateX(Math.PI / 2);
+  const flameL = new THREE.Mesh(flameGeo, flameMat);
+  flameL.position.set(-0.32, 0.62, 1.65);
+  const flameR = new THREE.Mesh(flameGeo, flameMat);
+  flameR.position.set(0.32, 0.62, 1.65);
+  const pipeGeo = new THREE.CylinderGeometry(0.075, 0.075, 0.92, 8);
+  pipeGeo.rotateX(Math.PI / 2);
+  const pipeL = new THREE.Mesh(pipeGeo, metalMat);
+  pipeL.position.set(-0.32, 0.62, 0.86);
+  const pipeR = new THREE.Mesh(pipeGeo, metalMat);
+  pipeR.position.set(0.32, 0.62, 0.86);
+  tilt.add(pipeL, pipeR, flameL, flameR);
+
+  // --- Rider body ---
+  const rider = new THREE.Group();
+  tilt.add(rider);
+
+  // Torso (leather jacket leaning forward aggressively)
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.78, 0.42), jacketMat);
+  torso.position.set(0, 1.64, 0.16);
+  torso.rotation.x = 0.34;
+  rider.add(torso);
+
+  // Accent stripe across rider shoulders
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.16, 0.44), paintMat);
+  stripe.position.set(0, 1.88, 0.1);
+  stripe.rotation.x = 0.34;
+  rider.add(stripe);
+
+  // Helmet + glossy dark visor
+  const helmet = new THREE.Mesh(
+    new THREE.SphereGeometry(0.28, 16, 12),
+    new THREE.MeshStandardMaterial({ color: isMe ? 0xffffff : bodyColor, metalness: 0.4, roughness: 0.2 })
+  );
+  helmet.position.set(0, 2.18, -0.02);
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.28), darkMat);
+  visor.position.set(0, 2.16, -0.18);
+  rider.add(helmet, visor);
+
+  // Articulated Left & Right Arms (swing out on Punch!)
+  const armGeo = new THREE.BoxGeometry(0.22, 0.22, 0.74);
+  armGeo.translate(0, 0, -0.32);
+  const armL = new THREE.Group();
+  armL.position.set(-0.42, 1.84, 0.08);
+  const armLMesh = new THREE.Mesh(armGeo, jacketMat);
+  const fistL = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x000000 }));
+  fistL.position.set(0, 0, -0.72);
+  armL.add(armLMesh, fistL);
+
+  const armR = new THREE.Group();
+  armR.position.set(0.42, 1.84, 0.08);
+  const armRMesh = new THREE.Mesh(armGeo, jacketMat);
+  const fistR = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x000000 }));
+  fistR.position.set(0, 0, -0.72);
+  armR.add(armRMesh, fistR);
+  rider.add(armL, armR);
+
+  // Articulated Left & Right Legs (extend out straight on Kick!)
+  const legGeo = new THREE.BoxGeometry(0.25, 0.25, 0.85);
+  legGeo.translate(0, 0, -0.35);
+  const legL = new THREE.Group();
+  legL.position.set(-0.34, 1.18, 0.3);
+  const legLMesh = new THREE.Mesh(legGeo, jeansMat);
+  const bootL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 0.34), new THREE.MeshStandardMaterial({ color: 0xfacc15 }));
+  bootL.position.set(0, -0.02, -0.82);
+  legL.add(legLMesh, bootL);
+
+  const legR = new THREE.Group();
+  legR.position.set(0.34, 1.18, 0.3);
+  const legRMesh = new THREE.Mesh(legGeo, jeansMat);
+  const bootR = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 0.34), new THREE.MeshStandardMaterial({ color: 0xfacc15 }));
+  bootR.position.set(0, -0.02, -0.82);
+  legR.add(legRMesh, bootR);
+  rider.add(legL, legR);
+
+  let sprite = null;
   if (!isMe && label) {
-    const bw = Math.max(36, 48 * scale);
-    ctx.fillStyle = 'rgba(0,0,0,0.68)';
-    ctx.fillRect(x - bw / 2, y - 104 * scale, bw, 5);
-    ctx.fillStyle = hp > 50 ? '#4ade80' : hp > 25 ? '#facc15' : '#ef4444';
-    ctx.fillRect(x - bw / 2, y - 104 * scale, bw * Math.max(0, hp / 100), 5);
-    if (scale > 0.32) {
-      ctx.font = `bold ${Math.max(9, Math.round(11 * scale))}px monospace`;
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#fff';
-      ctx.fillText(label, x, y - 110 * scale);
-    }
+    sprite = makeNameSprite(label, 100);
+    group.add(sprite);
   }
+
+  group.userData = {
+    tilt,
+    rider,
+    rearWheel,
+    frontWheel,
+    armL,
+    armR,
+    legL,
+    legR,
+    fistL,
+    fistR,
+    flameL,
+    flameR,
+    flameMat,
+    sprite,
+  };
+  return group;
 }
+
+function buildTrafficMesh(isTruck, colorHex) {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, metalness: 0.35, roughness: 0.38 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.75, roughness: 0.15 });
+  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.9 });
+
+  const w = isTruck ? 2.4 : 2.1;
+  const h = isTruck ? 1.75 : 0.85;
+  const l = isTruck ? 5.6 : 4.2;
+
+  const base = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), bodyMat);
+  base.position.y = h / 2 + 0.32;
+  g.add(base);
+
+  if (!isTruck) {
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(w * 0.86, 0.72, l * 0.52), glassMat);
+    cabin.position.set(0, 1.48, 0.15);
+    g.add(cabin);
+  } else {
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(w * 0.92, 0.7, 1.5), glassMat);
+    cab.position.set(0, 1.65, -1.9);
+    g.add(cab);
+  }
+
+  // Taillights
+  const tlMat = new THREE.MeshBasicMaterial({ color: 0xff1e42 });
+  const tlL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.22, 0.08), tlMat);
+  tlL.position.set(-w * 0.34, 0.75, l / 2 + 0.02);
+  const tlR = tlL.clone();
+  tlR.position.x = w * 0.34;
+  g.add(tlL, tlR);
+
+  // Wheels
+  const wg = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 12);
+  wg.rotateZ(Math.PI / 2);
+  [[-w / 2, -l * 0.32], [w / 2, -l * 0.32], [-w / 2, l * 0.32], [w / 2, l * 0.32]].forEach(([x, z]) => {
+    const wh = new THREE.Mesh(wg, wheelMat);
+    wh.position.set(x, 0.38, z);
+    g.add(wh);
+  });
+
+  // Shadow
+  const sh = new THREE.Mesh(
+    new THREE.PlaneGeometry(w * 1.15, l * 1.08),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false })
+  );
+  sh.rotation.x = -Math.PI / 2;
+  sh.position.y = 0.03;
+  g.add(sh);
+  return g;
+}
+
+function buildTree() {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.22, 0.38, 5.2, 7),
+    new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.92 })
+  );
+  trunk.position.y = 2.6;
+  const crown = new THREE.Mesh(
+    new THREE.ConeGeometry(2.3, 5.4, 7),
+    new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.85 })
+  );
+  crown.position.y = 6.2;
+  const crown2 = new THREE.Mesh(
+    new THREE.ConeGeometry(1.7, 4.0, 7),
+    new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.85 })
+  );
+  crown2.position.y = 8.4;
+  g.add(trunk, crown, crown2);
+  return g;
+}
+
+function buildPole() {
+  const g = new THREE.Group();
+  const post = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.12, 0.16, 7.2, 6),
+    new THREE.MeshStandardMaterial({ color: 0x4b3b2b, roughness: 0.9 })
+  );
+  post.position.y = 3.6;
+  const arm = new THREE.Mesh(
+    new THREE.BoxGeometry(2.2, 0.14, 0.14),
+    new THREE.MeshStandardMaterial({ color: 0x3b2f24, roughness: 0.9 })
+  );
+  arm.position.set(0.6, 6.9, 0);
+  g.add(post, arm);
+  return g;
+}
+
+// Local AI pack riders so the highway immediately feels alive even when playing solo or 1v1!
+const INITIAL_AI = [
+  { id: 'ai-viper', name: 'Viper', color: '#22c55e', lane: -0.36, baseDist: 28, speed: 146 },
+  { id: 'ai-blaze', name: 'Blaze', color: '#f97316', lane: 0.34, baseDist: 52, speed: 152 },
+  { id: 'ai-razor', name: 'Razor', color: '#a855f7', lane: -0.04, baseDist: 88, speed: 158 },
+];
 
 export default function GameRoadRash({ room, pid, send }) {
-  const canvasRef = useRef(null);
-  const keysRef = useRef({});
-  const rivalsRef = useRef({});
-  const hitFxRef = useRef([]);
-  const shakeRef = useRef(0);
-  const revRef = useRef(null);
-  const myRef = useRef({ dist: 0, lane: 0, speed: 0, hp: 100, kos: 0, nitro: 100, stunUntil: 0, attack: null, attackUntil: 0 });
-  const touchSteerRef = useRef(0);
-  const lastSyncRef = useRef(0);
-  const tStartRef = useRef(0);
-
-  const [hud, setHud] = useState({ speed: 0, dist: 0, hp: 100, nitro: 100, kos: 0, rank: 1, banner: '' });
-  const gs = room.gameState || {};
-  const trackLen = gs.trackLen || 4200;
+  const gs = room?.gameState || {};
   const seed = gs.seed || 42;
+  const trackLen = gs.trackLen || 4200;
+  const players = room?.players || [];
+  const isHost = room?.hostId === pid;
 
-  // Reset local physics on new round
+  const mountRef = useRef(null);
+  const myRef = useRef({
+    dist: 0,
+    lane: 0,
+    speed: 0,
+    hp: 100,
+    nitro: 100,
+    kos: 0,
+    stunUntil: 0,
+    attack: null,
+    attackUntil: 0,
+    steerVisual: 0,
+    crashSpin: 0,
+  });
+  const rivalsRef = useRef({});
+  const aiRef = useRef([]);
+  const keysRef = useRef({});
+  const touchSteerRef = useRef(0);
+  const syncTimerRef = useRef(0);
+  const shakeRef = useRef(0);
+  const hitStopRef = useRef(0);
+  const tStartRef = useRef(performance.now());
+  const revRef = useRef(null);
+  const phaseRef = useRef(gs.phase || 'racing');
+  phaseRef.current = gs.phase || 'racing';
+
+  const [hud, setHud] = useState({ speed: 0, dist: 0, hp: 100, nitro: 100, rank: 1, total: 1, kos: 0, rearL: false, rearR: false });
+  const [banner, setBanner] = useState('');
+  const bannerTimerRef = useRef(null);
+
+  const showBanner = (text) => {
+    setBanner(text);
+    clearTimeout(bannerTimerRef.current);
+    bannerTimerRef.current = setTimeout(() => setBanner(''), 1800);
+  };
+
+  // Reset on new race
   useEffect(() => {
-    const me = gs.racers?.[pid];
     myRef.current = {
-      dist: me?.dist || 0,
-      lane: me?.lane || 0,
-      speed: 0,
+      dist: 0, lane: 0, speed: 0, hp: 100, nitro: 100, kos: 0,
+      stunUntil: 0, attack: null, attackUntil: 0, steerVisual: 0, crashSpin: 0,
+    };
+    rivalsRef.current = {};
+    aiRef.current = INITIAL_AI.map((a) => ({
+      ...a,
+      dist: a.baseDist,
       hp: 100,
-      kos: 0,
-      nitro: 100,
       stunUntil: 0,
       attack: null,
       attackUntil: 0,
-    };
-    rivalsRef.current = { ...(gs.racers || {}) };
+      aiCooldown: 1 + Math.random() * 2,
+    }));
     tStartRef.current = performance.now();
-  }, [gs.round]);
+  }, [gs.seed, gs.phase === 'racing']);
 
-  // Listen for live position & combat hit events from Durable Object
+  // Multiplayer WebSocket event listeners
   useEffect(() => {
     const onPos = (e) => {
       const m = e.detail;
@@ -180,16 +522,18 @@ export default function GameRoadRash({ room, pid, send }) {
     };
     const onHit = (e) => {
       const m = e.detail;
-      shakeRef.current = 0.25;
-      hitFxRef.current.push({ x: W / 2 + m.dir * 40, y: H - 108, life: 0.4 });
+      shakeRef.current = 0.45;
+      hitStopRef.current = 0.045;
       if (m.target === pid) {
         myRef.current.hp = m.hp;
         myRef.current.lane = m.lane;
         myRef.current.stunUntil = m.stunUntil;
-        myRef.current.speed = Math.max(0, myRef.current.speed - 45);
+        myRef.current.speed = Math.max(0, myRef.current.speed - 52);
         sfx.crash();
+        showBanner(m.lastEvent || '💥 You got hit!');
       } else if (m.attacker === pid) {
         if (m.kind === 'kick') sfx.kick(); else sfx.punch();
+        showBanner(m.lastEvent || 'Direct hit!');
       }
     };
     window.addEventListener('arcade:rash_pos', onPos);
@@ -200,7 +544,7 @@ export default function GameRoadRash({ room, pid, send }) {
     };
   }, [pid]);
 
-  // Continuous synthesized motorcycle engine rev (respects mute!)
+  // Continuous synthesized motorcycle V-twin engine purr
   useEffect(() => {
     if (!isSoundOn()) return undefined;
     try {
@@ -208,16 +552,25 @@ export default function GameRoadRash({ room, pid, send }) {
       if (!AC) return undefined;
       const ac = new AC();
       const osc = ac.createOscillator();
+      const osc2 = ac.createOscillator();
+      const filter = ac.createBiquadFilter();
       const gain = ac.createGain();
       osc.type = 'sawtooth';
-      osc.frequency.value = 60;
-      gain.gain.value = 0.02;
-      osc.connect(gain);
+      osc2.type = 'triangle';
+      filter.type = 'lowpass';
+      filter.frequency.value = 340;
+      osc.frequency.value = 54;
+      osc2.frequency.value = 108;
+      gain.gain.value = 0.025;
+      osc.connect(filter);
+      osc2.connect(filter);
+      filter.connect(gain);
       gain.connect(ac.destination);
       osc.start();
-      revRef.current = { ac, osc, gain };
+      osc2.start();
+      revRef.current = { ac, osc, osc2, filter, gain };
       return () => {
-        try { osc.stop(); ac.close(); } catch {}
+        try { osc.stop(); osc2.stop(); ac.close(); } catch {}
         revRef.current = null;
       };
     } catch {
@@ -227,29 +580,62 @@ export default function GameRoadRash({ room, pid, send }) {
 
   const doAttack = (kind) => {
     const me = myRef.current;
-    if (Date.now() < me.stunUntil || gs.phase !== 'racing') return;
-    // Smart auto-aim toward closest rival left or right!
+    if (Date.now() < me.stunUntil || phaseRef.current !== 'racing') return;
+
+    // Smart auto-aim toward closest human OR AI rider within reach
     let bestDir = kind === 'kick' ? 'right' : 'left';
     let bestDist = 9999;
-    for (const [id, r] of Object.entries(rivalsRef.current)) {
-      if (id === pid) continue;
-      const dd = Math.abs(r.dist - me.dist);
-      if (dd < 140 && dd < bestDist) {
+    const allTargets = [
+      ...Object.entries(rivalsRef.current).map(([id, r]) => ({ id, ...r, isAI: false })),
+      ...aiRef.current.map((a) => ({ ...a, isAI: true })),
+    ];
+    for (const t of allTargets) {
+      if (t.id === pid) continue;
+      const dd = Math.abs((t.dist || 0) - me.dist);
+      if (dd < 16 && dd < bestDist) {
         bestDist = dd;
-        bestDir = r.lane < me.lane ? 'left' : 'right';
+        bestDir = t.lane < me.lane ? 'left' : 'right';
       }
     }
+
     me.attack = `${kind}_${bestDir === 'left' ? 'l' : 'r'}`;
-    me.attackUntil = Date.now() + 340;
+    me.attackUntil = Date.now() + 360;
     if (kind === 'kick') sfx.kick(); else sfx.punch();
     send({ type: 'rash_attack', kind, dir: bestDir });
+
+    // Local hit resolution for AI pack riders (instant juicy feedback!)
+    const dirNum = bestDir === 'left' ? -1 : 1;
+    const reachD = kind === 'kick' ? 14 : 11;
+    const reachL = kind === 'kick' ? 0.65 : 0.48;
+    const dmg = kind === 'kick' ? 36 : 24;
+    for (const a of aiRef.current) {
+      if (Date.now() < a.stunUntil) continue;
+      const dDist = Math.abs(a.dist - me.dist);
+      const dLane = a.lane - me.lane;
+      if (dDist <= reachD && Math.abs(dLane) <= reachL && dLane * dirNum >= -0.2) {
+        a.hp = Math.max(0, a.hp - dmg);
+        a.lane = Math.max(-0.92, Math.min(0.92, a.lane + dirNum * (kind === 'kick' ? 0.45 : 0.25)));
+        a.speed = Math.max(85, a.speed - 28);
+        shakeRef.current = 0.32;
+        hitStopRef.current = 0.035;
+        if (a.hp <= 0) {
+          a.stunUntil = Date.now() + 2600;
+          a.hp = 100;
+          me.kos += 1;
+          showBanner(`💥 KO'd ${a.name}!`);
+        } else {
+          showBanner(`${kind === 'kick' ? '🦵' : '👊'} Hit ${a.name}!`);
+        }
+        break;
+      }
+    }
   };
 
   const triggerNitro = () => {
     const me = myRef.current;
-    if (me.nitro < 20 || Date.now() < me.stunUntil) return;
-    me.nitro = Math.max(0, me.nitro - 25);
-    me.speed = Math.min(245, me.speed + 65);
+    if (me.nitro < 18 || Date.now() < me.stunUntil) return;
+    me.nitro = Math.max(0, me.nitro - 24);
+    me.speed = Math.min(252, me.speed + 68);
     sfx.nitro();
   };
 
@@ -264,316 +650,610 @@ export default function GameRoadRash({ room, pid, send }) {
     window.addEventListener('keydown', kd);
     window.addEventListener('keyup', ku);
     return () => { window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); };
-  }, [gs.phase]);
+  }, []);
 
-  // Main 60fps pseudo-3D Road Rash render & physics loop
+  // === MAIN THREE.JS 3D ENGINE ===
   useEffect(() => {
-    const cv = canvasRef.current;
-    const ctx = cv.getContext('2d');
+    const container = mountRef.current;
+    if (!container) return undefined;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(container.clientWidth || 640, container.clientHeight || 400);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    container.innerHTML = '';
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const skyTex = createSkyTexture();
+    scene.background = skyTex;
+    scene.fog = new THREE.FogExp2(0xea9d6a, 0.0044);
+
+    const camera = new THREE.PerspectiveCamera(62, (container.clientWidth || 640) / (container.clientHeight || 400), 0.2, 420);
+
+    // Golden-hour lighting
+    const hemi = new THREE.HemisphereLight(0xffe7ba, 0x3b3d4a, 0.95);
+    scene.add(hemi);
+    const sunLight = new THREE.DirectionalLight(0xfff1c9, 1.55);
+    sunLight.position.set(22, 34, -40);
+    scene.add(sunLight);
+
+    // Glowing horizon sun disc
+    const sunDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(36, 32),
+      new THREE.MeshBasicMaterial({ color: 0xfde047, fog: false })
+    );
+    scene.add(sunDisc);
+
+    // --- Rolling terrain & dynamic 3D highway ribbon (60 segments ahead) ---
+    const SEG_COUNT = 58;
+    const SEG_LEN = 5.2;
+    const roadTex = createAsphaltTexture();
+    roadTex.repeat.set(1, 1);
+
+    const roadGeo = new THREE.BufferGeometry();
+    const roadVerts = new Float32Array((SEG_COUNT + 1) * 2 * 3);
+    const roadUvs = new Float32Array((SEG_COUNT + 1) * 2 * 2);
+    const roadIdx = [];
+    for (let i = 0; i < SEG_COUNT; i++) {
+      const a = i * 2;
+      roadIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+    roadGeo.setAttribute('position', new THREE.BufferAttribute(roadVerts, 3));
+    roadGeo.setAttribute('uv', new THREE.BufferAttribute(roadUvs, 2));
+    roadGeo.setIndex(roadIdx);
+    const roadMat = new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.88, metalness: 0.08 });
+    const roadMesh = new THREE.Mesh(roadGeo, roadMat);
+    scene.add(roadMesh);
+
+    // Grass shoulders left & right
+    const shoulderMatL = new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.96 });
+    const shoulderMatR = new THREE.MeshStandardMaterial({ color: 0x365314, roughness: 0.96 });
+    const curbRedMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
+    const curbWhiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+
+    const shoulderStrips = [];
+    for (let i = 0; i < SEG_COUNT; i++) {
+      const sl = new THREE.Mesh(new THREE.PlaneGeometry(55, SEG_LEN * 1.08), shoulderMatL);
+      sl.rotation.x = -Math.PI / 2;
+      const sr = new THREE.Mesh(new THREE.PlaneGeometry(55, SEG_LEN * 1.08), shoulderMatR);
+      sr.rotation.x = -Math.PI / 2;
+      const cl = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.22, SEG_LEN * 1.04), i % 2 === 0 ? curbRedMat : curbWhiteMat);
+      const cr = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.22, SEG_LEN * 1.04), i % 2 === 0 ? curbRedMat : curbWhiteMat);
+      scene.add(sl, sr, cl, cr);
+      shoulderStrips.push({ sl, sr, cl, cr });
+    }
+
+    // Distant mountain ring silhouettes
+    const mtnGroup = new THREE.Group();
+    const mtnMat = new THREE.MeshBasicMaterial({ color: 0x312e4b, fog: true });
+    for (let i = 0; i < 16; i++) {
+      const mh = 22 + ((i * 19) % 28);
+      const mw = 34 + ((i * 23) % 26);
+      const m = new THREE.Mesh(new THREE.ConeGeometry(mw, mh, 5), mtnMat);
+      const ang = (i / 16) * Math.PI * 2;
+      m.position.set(Math.sin(ang) * 260, mh * 0.36 - 4, -Math.cos(ang) * 260);
+      mtnGroup.add(m);
+    }
+    scene.add(mtnGroup);
+
+    // Pooled roadside trees & utility poles
+    const props = [];
+    for (let i = 0; i < 30; i++) {
+      const isPole = i % 3 === 0;
+      const side = i % 2 === 0 ? -1 : 1;
+      const obj = isPole ? buildPole() : buildTree();
+      scene.add(obj);
+      props.push({ obj, side, offset: isPole ? 11.2 : 14 + (i % 5) * 3.8, dist: i * 10 });
+    }
+
+    // Finish arch banner at 4200m
+    const finishGroup = new THREE.Group();
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
+    const fpL = new THREE.Mesh(new THREE.BoxGeometry(0.8, 10, 0.8), pillarMat);
+    fpL.position.set(-ROAD_HALF_W - 0.5, 5, 0);
+    const fpR = fpL.clone();
+    fpR.position.x = ROAD_HALF_W + 0.5;
+    const fBar = new THREE.Mesh(new THREE.BoxGeometry(ROAD_HALF_W * 2 + 2, 2.1, 0.6), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+    fBar.position.set(0, 9.2, 0);
+    finishGroup.add(fpL, fpR, fBar);
+    scene.add(finishGroup);
+
+    // Player's bike
+    const myColor = '#ef4444';
+    const myBike = buildBikeGroup(myColor, true, '');
+    scene.add(myBike);
+
+    // Rival & AI bike mesh maps
+    const rivalMeshes = new Map();
+    const trafficMeshes = new Map();
+
+    // Hit spark burst pool
+    const sparkGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+    const sparks = [];
+    for (let i = 0; i < 18; i++) {
+      const m = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xfde047 : 0xf97316 }));
+      m.visible = false;
+      scene.add(m);
+      sparks.push({ m, vx: 0, vy: 0, vz: 0, life: 0 });
+    }
+    const spawnSparks = (x, y, z) => {
+      sparks.forEach((s) => {
+        s.m.position.set(x, y, z);
+        s.vx = (Math.random() - 0.5) * 9;
+        s.vy = Math.random() * 7 + 2;
+        s.vz = (Math.random() - 0.5) * 7;
+        s.life = 0.38;
+        s.m.visible = true;
+      });
+    };
+
+    // Helper: animate articulated bike limbs & nitro flames
+    const animateBike = (mesh, speed, lean, attack, nitroActive, stunned, dt) => {
+      const u = mesh.userData;
+      u.rearWheel.rotation.x -= (speed / 28) * dt * 8;
+      u.frontWheel.rotation.x -= (speed / 28) * dt * 8;
+      if (stunned) {
+        u.tilt.rotation.z = Math.sin(performance.now() * 0.028) * 0.72;
+        u.tilt.position.y = Math.abs(Math.sin(performance.now() * 0.02)) * 0.55;
+      } else {
+        u.tilt.rotation.z += (lean - u.tilt.rotation.z) * Math.min(1, dt * 10);
+        u.tilt.position.y = 0;
+      }
+
+      // Reset limbs
+      u.armL.rotation.y += (0 - u.armL.rotation.y) * Math.min(1, dt * 14);
+      u.armR.rotation.y += (0 - u.armR.rotation.y) * Math.min(1, dt * 14);
+      u.legL.rotation.y += (0 - u.legL.rotation.y) * Math.min(1, dt * 14);
+      u.legR.rotation.y += (0 - u.legR.rotation.y) * Math.min(1, dt * 14);
+      u.fistL.material.emissive.setHex(0x000000);
+      u.fistR.material.emissive.setHex(0x000000);
+
+      if (attack === 'punch_l') { u.armL.rotation.y = Math.PI * 0.52; u.fistL.material.emissive.setHex(0xfacc15); }
+      if (attack === 'punch_r') { u.armR.rotation.y = -Math.PI * 0.52; u.fistR.material.emissive.setHex(0xfacc15); }
+      if (attack === 'kick_l') u.legL.rotation.y = Math.PI * 0.5;
+      if (attack === 'kick_r') u.legR.rotation.y = -Math.PI * 0.5;
+
+      // Exhaust flame
+      const showFlame = nitroActive || speed > 190;
+      u.flameMat.opacity = showFlame ? 0.75 + Math.random() * 0.25 : 0;
+      const fs = showFlame ? 0.9 + Math.random() * 0.45 : 0.1;
+      u.flameL.scale.set(1, 1, fs);
+      u.flameR.scale.set(1, 1, fs);
+    };
+
+    const onResize = () => {
+      if (!container) return;
+      const cw = container.clientWidth || 640;
+      const ch = container.clientHeight || 400;
+      renderer.setSize(cw, ch);
+      camera.aspect = cw / ch;
+      camera.updateProjectionMatrix();
+    };
+    window.addEventListener('resize', onResize);
+
     let raf = 0;
     let last = performance.now();
     let hudTimer = 0;
 
     const loop = (now) => {
-      const dt = Math.min(0.032, (now - last) / 1000);
+      const rawDt = Math.min(0.032, (now - last) / 1000);
       last = now;
+      if (hitStopRef.current > 0) {
+        hitStopRef.current -= rawDt;
+        renderer.render(scene, camera);
+        raf = requestAnimationFrame(loop);
+        return;
+      }
+      const dt = rawDt;
       const me = myRef.current;
       const stunned = Date.now() < me.stunUntil;
       const k = keysRef.current;
+      const elapsedSec = (now - tStartRef.current) / 1000;
 
-      // Steer
+      // Controls: Steer + Auto-cruise throttle
       let steer = touchSteerRef.current;
       if (k.ArrowLeft || k.a || k.A) steer -= 1;
       if (k.ArrowRight || k.d || k.D) steer += 1;
+      me.steerVisual += (steer - me.steerVisual) * Math.min(1, dt * 8);
 
-      if (!stunned && gs.phase === 'racing') {
-        // Auto-cruise smoothly on both mobile & desktop (hold Down/S to brake)
-        const braking = k.ArrowDown || k.s || k.S;
-        const targetSpd = braking ? 70 : (k.ArrowUp || k.w || k.W ? 195 : 165);
-        me.speed += (targetSpd - me.speed) * Math.min(1, dt * 1.8);
-        me.lane = Math.max(-0.92, Math.min(0.92, me.lane + steer * 1.55 * dt));
+      const braking = k.ArrowDown || k.s || k.S;
+      const gas = k.ArrowUp || k.w || k.W;
+      if (!stunned && phaseRef.current === 'racing') {
+        const targetSpd = braking ? 72 : gas ? 196 : 164;
+        me.speed += (targetSpd - me.speed) * Math.min(1, dt * 1.9);
+        me.lane = Math.max(-0.92, Math.min(0.92, me.lane + steer * 1.48 * dt));
         me.nitro = Math.min(100, me.nitro + 9 * dt);
       } else {
-        me.speed *= Math.pow(0.28, dt);
+        me.speed *= Math.pow(0.24, dt);
       }
+      me.dist += me.speed * dt * 0.42; // scaled to crisp 3D meters (4200m race ~60-75s)
 
-      me.dist += me.speed * dt;
-      const elapsedSec = (now - tStartRef.current) / 1000;
-
-      // Check traffic collisions
-      if (!stunned && gs.phase === 'racing') {
-        for (let i = Math.max(0, Math.floor((me.dist - 200) / 240)); i < Math.floor((me.dist + 200) / 240) + 2; i++) {
-          const car = getTrafficCar(i, seed);
-          const carDist = car.baseDist + elapsedSec * car.speed;
-          if (Math.abs(carDist - me.dist) < 28 && Math.abs(car.lane - me.lane) < 0.24) {
-            me.stunUntil = Date.now() + 1350;
-            me.speed *= 0.35;
-            me.hp = Math.max(0, me.hp - 28);
-            shakeRef.current = 0.32;
-            sfx.crash();
-            send({ type: 'rash_crash' });
-            break;
+      // Update AI pack riders (rubber-banded slightly so races stay exciting & punchy!)
+      for (const a of aiRef.current) {
+        const aiStunned = Date.now() < a.stunUntil;
+        if (!aiStunned && phaseRef.current === 'racing') {
+          const gap = me.dist - a.dist;
+          const boost = gap > 35 ? 24 : gap < -45 ? -18 : 0;
+          a.dist += (a.speed + boost) * dt * 0.42;
+          // Gentle weave
+          a.lane = Math.max(-0.82, Math.min(0.82, a.lane + Math.sin(now * 0.001 + a.baseDist) * 0.14 * dt));
+          a.aiCooldown -= dt;
+          if (a.aiCooldown <= 0 && Math.abs(a.dist - me.dist) < 10 && Math.abs(a.lane - me.lane) < 0.48 && !stunned) {
+            a.aiCooldown = 2.8 + Math.random() * 2;
+            const side = me.lane < a.lane ? 'l' : 'r';
+            a.attack = `punch_${side}`;
+            a.attackUntil = Date.now() + 340;
+            me.hp = Math.max(0, me.hp - 12);
+            shakeRef.current = 0.25;
+            spawnSparks(myBike.position.x, myBike.position.y + 1.4, myBike.position.z);
+            sfx.punch();
+            if (me.hp <= 0) {
+              me.stunUntil = Date.now() + 1400;
+              me.hp = 100;
+              sfx.crash();
+              showBanner(`💥 ${a.name} knocked you down!`);
+            }
           }
         }
       }
 
-      // Sync position to Durable Object ~12x/sec
-      if (now - lastSyncRef.current > 85) {
-        lastSyncRef.current = now;
-        send({ type: 'rash_sync', dist: Math.round(me.dist), lane: Number(me.lane.toFixed(3)), speed: Math.round(me.speed) });
+      // Compute my world position on winding 3D road
+      const baseRx = roadCurveX(me.dist, seed);
+      const baseRy = roadHillY(me.dist, seed);
+      const worldX = baseRx + me.lane * LANE_SCALE;
+      const worldY = baseRy;
+
+      // Update dynamic undulating road mesh ahead of player
+      const posAttr = roadGeo.attributes.position;
+      const uvAttr = roadGeo.attributes.uv;
+      for (let i = 0; i <= SEG_COUNT; i++) {
+        const d = me.dist - 8 + i * SEG_LEN;
+        const cx = roadCurveX(d, seed);
+        const cy = roadHillY(d, seed);
+        const z = -(d - me.dist);
+        const vi = i * 2;
+        posAttr.setXYZ(vi, cx - ROAD_HALF_W, cy, z);
+        posAttr.setXYZ(vi + 1, cx + ROAD_HALF_W, cy, z);
+        const vCoord = d * 0.085;
+        uvAttr.setXY(vi, 0, vCoord);
+        uvAttr.setXY(vi + 1, 1, vCoord);
+
+        if (i < SEG_COUNT) {
+          const strip = shoulderStrips[i];
+          const midD = d + SEG_LEN * 0.5;
+          const mcx = roadCurveX(midD, seed);
+          const mcy = roadHillY(midD, seed);
+          const mz = -(midD - me.dist);
+          strip.sl.position.set(mcx - ROAD_HALF_W - 27.5, mcy - 0.04, mz);
+          strip.sr.position.set(mcx + ROAD_HALF_W + 27.5, mcy - 0.04, mz);
+          strip.cl.position.set(mcx - ROAD_HALF_W - 0.42, mcy + 0.06, mz);
+          strip.cr.position.set(mcx + ROAD_HALF_W + 0.42, mcy + 0.06, mz);
+        }
+      }
+      posAttr.needsUpdate = true;
+      uvAttr.needsUpdate = true;
+      roadGeo.computeVertexNormals();
+
+      // Wrap props (trees & poles) seamlessly around player
+      for (const p of props) {
+        if (p.dist < me.dist - 16) p.dist += 300;
+        const px = roadCurveX(p.dist, seed) + p.side * p.offset;
+        const py = roadHillY(p.dist, seed);
+        p.obj.position.set(px, py, -(p.dist - me.dist));
       }
 
-      // Update motorcycle engine rev sound
-      if (revRef.current) {
-        const { osc, gain, ac } = revRef.current;
-        if (!isSoundOn()) gain.gain.setTargetAtTime(0, ac.currentTime, 0.05);
-        else {
-          if (ac.state === 'suspended') ac.resume().catch(() => {});
-          osc.frequency.setTargetAtTime(56 + me.speed * 0.85, ac.currentTime, 0.05);
-          gain.gain.setTargetAtTime(gs.phase === 'racing' ? 0.018 + (me.speed / 260) * 0.025 : 0, ac.currentTime, 0.05);
+      // Finish line arch
+      const finZ = -(trackLen - me.dist);
+      finishGroup.visible = Math.abs(finZ) < 280;
+      if (finishGroup.visible) {
+        finishGroup.position.set(roadCurveX(trackLen, seed), roadHillY(trackLen, seed), finZ);
+      }
+
+      // Update distant mountains & sun relative to camera
+      mtnGroup.position.set(baseRx, baseRy, 0);
+      sunDisc.position.set(baseRx + 18, baseRy + 42, -310);
+
+      // Update Player Bike
+      myBike.position.set(worldX, worldY, 0);
+      const myAttackNow = Date.now() < me.attackUntil ? me.attack : null;
+      animateBike(myBike, me.speed, -me.steerVisual * 0.42, myAttackNow, me.speed > 195, stunned, dt);
+
+      // --- Traffic Cars (deterministic from seed) ---
+      const activeTraffic = new Set();
+      const tStartIdx = Math.max(0, Math.floor((me.dist - 40) / 145));
+      for (let i = tStartIdx; i < tStartIdx + 12; i++) {
+        const def = getTrafficDef(i, seed);
+        const carDist = def.baseDist + elapsedSec * def.speed * 0.25;
+        const relZ = -(carDist - me.dist);
+        if (relZ < -260 || relZ > 22) continue;
+        activeTraffic.add(i);
+        let mesh = trafficMeshes.get(i);
+        if (!mesh) {
+          mesh = buildTrafficMesh(def.isTruck, def.color);
+          scene.add(mesh);
+          trafficMeshes.set(i, mesh);
+        }
+        const tx = roadCurveX(carDist, seed) + def.lane * LANE_SCALE;
+        const ty = roadHillY(carDist, seed);
+        mesh.position.set(tx, ty, relZ);
+
+        // Collision check with player bike
+        if (!stunned && phaseRef.current === 'racing' && Math.abs(relZ) < (def.isTruck ? 3.5 : 2.8) && Math.abs(def.lane - me.lane) < 0.24) {
+          me.stunUntil = Date.now() + 1400;
+          me.speed *= 0.3;
+          shakeRef.current = 0.65;
+          spawnSparks(worldX, worldY + 1.2, 0);
+          sfx.crash();
+          showBanner('💥 Crashed into traffic!');
+          send({ type: 'rash_crash' });
+        }
+      }
+      for (const [id, mesh] of trafficMeshes.entries()) {
+        if (!activeTraffic.has(id)) {
+          scene.remove(mesh);
+          trafficMeshes.delete(id);
         }
       }
 
-      // Update HUD ~6x/sec
+      // --- Render Human Rivals + AI Pack Riders ---
+      const activeRivals = new Set();
+      let rearL = false;
+      let rearR = false;
+      const allBikes = [
+        ...Object.entries(rivalsRef.current).map(([id, r]) => ({
+          id,
+          name: players.find((p) => p.id === id)?.name || 'Rival',
+          dist: r.dist || 0,
+          lane: r.lane || 0,
+          speed: r.speed || 150,
+          hp: r.hp ?? 100,
+          color: r.color || '#38bdf8',
+          stunned: Date.now() < (r.stunUntil || 0),
+          attack: r.attack,
+        })),
+        ...aiRef.current.map((a) => ({
+          id: a.id,
+          name: a.name,
+          dist: a.dist,
+          lane: a.lane,
+          speed: a.speed,
+          hp: a.hp,
+          color: a.color,
+          stunned: Date.now() < a.stunUntil,
+          attack: Date.now() < a.attackUntil ? a.attack : null,
+        })),
+      ];
+
+      let aheadCount = 0;
+      for (const b of allBikes) {
+        if (b.dist > me.dist) aheadCount += 1;
+        const relZ = -(b.dist - me.dist);
+        if (relZ > 3 && relZ < 28) {
+          if (b.lane < me.lane) rearL = true;
+          else rearR = true;
+        }
+        if (relZ < -220 || relZ > 18) continue;
+        activeRivals.add(b.id);
+        let mesh = rivalMeshes.get(b.id);
+        if (!mesh) {
+          mesh = buildBikeGroup(b.color, false, b.name);
+          scene.add(mesh);
+          rivalMeshes.set(b.id, mesh);
+        }
+        const rx = roadCurveX(b.dist, seed) + b.lane * LANE_SCALE;
+        const ry = roadHillY(b.dist, seed);
+        mesh.position.set(rx, ry, relZ);
+        animateBike(mesh, b.speed, 0, b.attack, b.speed > 185, b.stunned, dt);
+        updateNameSprite(mesh.userData.sprite, b.name, b.hp);
+      }
+      for (const [id, mesh] of rivalMeshes.entries()) {
+        if (!activeRivals.has(id)) {
+          scene.remove(mesh);
+          rivalMeshes.delete(id);
+        }
+      }
+
+      // Sparks physics
+      for (const s of sparks) {
+        if (s.life > 0) {
+          s.life -= dt;
+          s.m.position.x += s.vx * dt;
+          s.m.position.y += s.vy * dt;
+          s.m.position.z += s.vz * dt;
+          s.vy -= 18 * dt;
+          if (s.life <= 0) s.m.visible = false;
+        }
+      }
+
+      // Dynamic chase camera with speed FOV kick + hit shake
+      const targetFov = 60 + Math.max(0, (me.speed - 140) * 0.14);
+      camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
+      camera.updateProjectionMatrix();
+
+      let shakeX = 0; let shakeY = 0;
+      if (shakeRef.current > 0) {
+        shakeRef.current = Math.max(0, shakeRef.current - dt * 1.4);
+        shakeX = (Math.random() - 0.5) * shakeRef.current * 1.1;
+        shakeY = (Math.random() - 0.5) * shakeRef.current * 0.8;
+      }
+      camera.position.set(
+        baseRx + me.lane * LANE_SCALE * 0.72 + shakeX,
+        baseRy + 3.45 + shakeY,
+        7.4
+      );
+      const lookD = me.dist + 26;
+      camera.lookAt(roadCurveX(lookD, seed) * 0.75 + me.lane * LANE_SCALE * 0.35, roadHillY(lookD, seed) + 1.4, -26);
+
+      // Engine rev sound mapped to speed
+      if (revRef.current) {
+        const { ac, osc, osc2, filter, gain } = revRef.current;
+        if (isSoundOn()) {
+          if (ac.state === 'suspended') ac.resume().catch(() => {});
+          const baseF = 44 + (me.speed / 240) * 112;
+          osc.frequency.setTargetAtTime(baseF, ac.currentTime, 0.06);
+          osc2.frequency.setTargetAtTime(baseF * 2.02, ac.currentTime, 0.06);
+          filter.frequency.setTargetAtTime(240 + me.speed * 2.5, ac.currentTime, 0.08);
+          gain.gain.setTargetAtTime(stunned ? 0.008 : 0.024, ac.currentTime, 0.06);
+        } else {
+          gain.gain.setTargetAtTime(0, ac.currentTime, 0.04);
+        }
+      }
+
+      // Network position sync (~12 Hz)
+      syncTimerRef.current += dt;
+      if (syncTimerRef.current >= 0.08) {
+        syncTimerRef.current = 0;
+        send({ type: 'rash_sync', dist: Math.round(me.dist), lane: Number(me.lane.toFixed(2)), speed: Math.round(me.speed) });
+      }
+
+      // HUD throttle (~10 Hz)
       hudTimer += dt;
-      if (hudTimer > 0.16) {
+      if (hudTimer >= 0.1) {
         hudTimer = 0;
-        const ahead = Object.entries(rivalsRef.current).filter(([id, r]) => id !== pid && r.dist > me.dist).length;
         setHud({
           speed: Math.round(me.speed),
           dist: Math.min(trackLen, Math.round(me.dist)),
-          hp: me.hp,
+          hp: Math.round(me.hp),
           nitro: Math.round(me.nitro),
+          rank: aheadCount + 1,
+          total: allBikes.length + 1,
           kos: me.kos,
-          rank: ahead + 1,
-          banner: gs.lastEvent || '',
+          rearL,
+          rearR,
         });
       }
 
-      // === RENDER PSEUDO-3D SUNSET HIGHWAY ===
-      const shakeX = shakeRef.current > 0 ? (Math.random() - 0.5) * 10 : 0;
-      const shakeY = shakeRef.current > 0 ? (Math.random() - 0.5) * 8 : 0;
-      shakeRef.current = Math.max(0, shakeRef.current - dt);
-
-      ctx.save();
-      ctx.translate(shakeX, shakeY);
-
-      // Sunset sky gradient
-      const sky = ctx.createLinearGradient(0, 0, 0, HORIZON);
-      sky.addColorStop(0, '#1e1b4b');
-      sky.addColorStop(0.55, '#7c2d12');
-      sky.addColorStop(1, '#fb923c');
-      ctx.fillStyle = sky;
-      ctx.fillRect(-10, -10, W + 20, HORIZON + 10);
-
-      // Retro glowing sun
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath();
-      ctx.arc(W / 2, HORIZON - 26, 34, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Parallax mountains
-      const curve = Math.sin(me.dist * 0.0028) * 65;
-      ctx.fillStyle = '#27172a';
-      ctx.beginPath();
-      ctx.moveTo(0, HORIZON);
-      for (let x = 0; x <= W; x += 40) {
-        const mh = 18 + Math.abs(Math.sin((x + curve * 0.4) * 0.02)) * 36;
-        ctx.lineTo(x, HORIZON - mh);
-      }
-      ctx.lineTo(W, HORIZON);
-      ctx.closePath();
-      ctx.fill();
-
-      // Ground strips with perspective stripes
-      const segs = 46;
-      const roadH = H - HORIZON;
-      for (let i = 0; i < segs; i++) {
-        const y0 = HORIZON + (i / segs) * roadH;
-        const y1 = HORIZON + ((i + 1) / segs) * roadH;
-        const p = (i + 1) / segs;
-        const z = 1 / Math.max(0.08, p);
-        const stripe = Math.floor(z * 1.4 + me.dist * 0.035) % 2 === 0;
-        const cx = W / 2 + curve * Math.pow(1 - p, 1.8) - me.lane * p * 120;
-        const rw = p * ROAD_W;
-
-        // Desert grass shoulder
-        ctx.fillStyle = stripe ? '#1a3326' : '#14291e';
-        ctx.fillRect(-10, y0, W + 20, y1 - y0 + 1);
-
-        // Rumble curbs
-        ctx.fillStyle = stripe ? '#dc2626' : '#f8fafc';
-        ctx.fillRect(cx - rw * 0.56, y0, rw * 1.12, y1 - y0 + 1);
-
-        // Asphalt
-        ctx.fillStyle = stripe ? '#27272a' : '#303036';
-        ctx.fillRect(cx - rw * 0.5, y0, rw, y1 - y0 + 1);
-
-        // Dashed center line
-        if (stripe) {
-          ctx.fillStyle = 'rgba(250,204,21,0.75)';
-          ctx.fillRect(cx - rw * 0.015, y0, rw * 0.03, y1 - y0 + 1);
-        }
-
-        // Roadside cacti / trees
-        if (i % 7 === 2 && stripe) {
-          const tx = cx - rw * 0.68;
-          const tr = cx + rw * 0.68;
-          const th = 22 * p;
-          ctx.fillStyle = '#064e3b';
-          ctx.fillRect(tx - th * 0.18, y0 - th, th * 0.36, th);
-          ctx.fillRect(tr - th * 0.18, y0 - th, th * 0.36, th);
-        }
-      }
-
-      // Draw deterministic traffic cars & rival bikers sorted back-to-front
-      const drawables = [];
-      for (let i = Math.max(0, Math.floor((me.dist - 60) / 240)); i < Math.floor((me.dist + 520) / 240) + 1; i++) {
-        const car = getTrafficCar(i, seed);
-        const carDist = car.baseDist + elapsedSec * car.speed;
-        const rel = carDist - me.dist;
-        if (rel > 20 && rel < 480) drawables.push({ kind: 'car', rel, lane: car.lane, color: car.color });
-      }
-      for (const [id, r] of Object.entries(rivalsRef.current)) {
-        if (id === pid) continue;
-        const rel = (r.dist || 0) - me.dist;
-        if (rel > -25 && rel < 480) {
-          const rp = room.players.find((x) => x.id === id);
-          drawables.push({ kind: 'rival', rel, r, name: rp?.name || 'Rival' });
-        }
-      }
-      drawables.sort((a, b) => b.rel - a.rel);
-
-      for (const d of drawables) {
-        const p = Math.max(0.12, Math.min(1.15, 1 - d.rel / 500));
-        const sy = HORIZON + p * p * roadH;
-        const cx = W / 2 + curve * Math.pow(1 - p, 1.8) - me.lane * p * 120;
-        const sx = cx + d.lane * p * ROAD_W * 0.5;
-        if (d.kind === 'car') {
-          const cw = 64 * p;
-          const ch = 36 * p;
-          ctx.fillStyle = d.color;
-          ctx.fillRect(sx - cw / 2, sy - ch, cw, ch);
-          ctx.fillStyle = '#0f172a';
-          ctx.fillRect(sx - cw * 0.36, sy - ch * 0.82, cw * 0.72, ch * 0.32);
-          ctx.fillStyle = '#ff2a55';
-          ctx.fillRect(sx - cw * 0.44, sy - ch * 0.32, cw * 0.18, ch * 0.16);
-          ctx.fillRect(sx + cw * 0.26, sy - ch * 0.32, cw * 0.18, ch * 0.16);
-        } else {
-          drawRider(ctx, sx, sy, p * 0.92, d.r.color || '#f97316', 0, d.r.attack, false, d.r.hp ?? 100, d.name, Date.now() < (d.r.stunUntil || 0));
-        }
-      }
-
-      // Draw my bike in foreground
-      const myAttack = Date.now() < me.attackUntil ? me.attack : null;
-      drawRider(ctx, W / 2, H - 18, 1.08, '#38bdf8', steer, myAttack, true, me.hp, '', stunned);
-
-      // Combat hit spark bursts
-      hitFxRef.current = hitFxRef.current.filter((fx) => {
-        fx.life -= dt;
-        ctx.fillStyle = '#fde047';
-        ctx.font = 'bold 20px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText('POW!', fx.x, fx.y - (0.4 - fx.life) * 50);
-        return fx.life > 0;
-      });
-
-      ctx.restore();
+      renderer.render(scene, camera);
       raf = requestAnimationFrame(loop);
     };
 
     raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, [gs.phase, pid, seed, trackLen, room.players]);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', onResize);
+      roadGeo.dispose();
+      roadTex.dispose();
+      skyTex.dispose();
+      renderer.dispose();
+    };
+  }, [seed, trackLen]);
 
-  const pct = Math.min(100, Math.round((hud.dist / trackLen) * 100));
+  const progressPct = Math.min(100, (hud.dist / trackLen) * 100);
+  const finishedNames = (gs.finishOrder || []).map((id) => players.find((p) => p.id === id)?.name || 'Rider');
 
   return (
     <div className="space-y-3">
-      {/* Retro Racing HUD */}
-      <div className="grid grid-cols-4 gap-2 text-center font-mono-num text-xs">
-        <div className="rounded-xl bg-[#18181b] p-2 text-amber-300"><div className="text-[9px] text-zinc-400">POS</div><div className="font-bold">#{hud.rank}/{room.players.length}</div></div>
-        <div className="rounded-xl bg-[#18181b] p-2 text-emerald-300"><div className="text-[9px] text-zinc-400">MPH</div><div className="font-bold">{hud.speed}</div></div>
-        <div className="rounded-xl bg-[#18181b] p-2 text-rose-400"><div className="text-[9px] text-zinc-400">HP</div><div className="font-bold">{hud.hp}%</div></div>
-        <div className="rounded-xl bg-[#18181b] p-2 text-cyan-300"><div className="text-[9px] text-zinc-400">KO</div><div className="font-bold">{hud.kos}</div></div>
+      {/* Classic Road Rash Top Dashboard Strip */}
+      <div className="grid grid-cols-4 gap-2 text-center">
+        <div className="rounded-xl bg-[#111318] px-2 py-2 text-white">
+          <div className="text-[9px] font-bold uppercase tracking-wider text-zinc-400">POS</div>
+          <div className="font-mono-num text-sm font-bold text-amber-400">#{hud.rank}/{hud.total}</div>
+        </div>
+        <div className="rounded-xl bg-[#111318] px-2 py-2 text-white">
+          <div className="text-[9px] font-bold uppercase tracking-wider text-zinc-400">MPH</div>
+          <div className="font-mono-num text-sm font-bold text-emerald-400">{hud.speed}</div>
+        </div>
+        <div className="rounded-xl bg-[#111318] px-2 py-2 text-white">
+          <div className="text-[9px] font-bold uppercase tracking-wider text-zinc-400">HP</div>
+          <div className={`font-mono-num text-sm font-bold ${hud.hp > 50 ? 'text-emerald-400' : hud.hp > 25 ? 'text-amber-400' : 'text-rose-400'}`}>{hud.hp}%</div>
+        </div>
+        <div className="rounded-xl bg-[#111318] px-2 py-2 text-white">
+          <div className="text-[9px] font-bold uppercase tracking-wider text-zinc-400">KO</div>
+          <div className="font-mono-num text-sm font-bold text-sky-400">{hud.kos}</div>
+        </div>
       </div>
 
-      {/* Track Progress Bar */}
-      <div className="space-y-1">
-        <div className="flex justify-between text-[11px] font-semibold text-zinc-600">
-          <span className="truncate pr-2">{hud.banner || 'Punch (Z) · Kick (X) · Nitro (Space)'}</span>
-          <span className="font-mono-num shrink-0">{(hud.dist / 1000).toFixed(1)}/{(trackLen / 1000).toFixed(1)} km</span>
-        </div>
-        <div className="h-2 overflow-hidden rounded-full bg-black/10">
-          <div className="h-full bg-gradient-to-r from-orange-500 via-amber-400 to-emerald-400 transition-all duration-150" style={{ width: `${Math.max(2, pct)}%` }} />
-        </div>
+      {/* Progress Bar */}
+      <div className="flex items-center justify-between text-[11px] font-bold text-zinc-600">
+        <span>{banner || gs.lastEvent || 'Punch & kick rivals · Dodge traffic!'}</span>
+        <span className="font-mono-num">{(hud.dist / 1000).toFixed(1)}/{(trackLen / 1000).toFixed(1)} km</span>
+      </div>
+      <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-200">
+        <div className="h-full rounded-full bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 transition-all duration-150" style={{ width: `${progressPct}%` }} />
       </div>
 
-      <div className="retro-crt relative overflow-hidden rounded-2xl border-4 border-[#18181b] bg-[#1e1b4b]">
-        <canvas ref={canvasRef} width={W} height={H} className="block h-auto w-full" />
-        {(gs.finishOrder || []).length > 0 && gs.phase === 'done' && (
-          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-black/80 p-4 text-center text-white backdrop-blur-sm">
-            <Trophy className="text-amber-300" size={36} />
-            <div className="font-display text-3xl font-bold text-amber-300">Finish Podium</div>
-            <div className="flex flex-wrap justify-center gap-2 text-xs">
-              {gs.finishOrder.slice(0, 3).map((id, i) => {
-                const pl = room.players.find((x) => x.id === id);
-                return (
-                  <span key={id} className="rounded-full bg-white/15 px-3 py-1 font-bold">
-                    {['🥇', '🥈', '🥉'][i]} {pl?.avatar} {pl?.name || 'Racer'}
-                  </span>
-                );
-              })}
+      {/* Real 3D WebGL Viewport */}
+      <div className="relative overflow-hidden rounded-2xl border-2 border-[#18181b] bg-[#1e293b] shadow-xl">
+        {/* Classic Rearview Mirror Danger Indicators */}
+        <div className="pointer-events-none absolute left-2 right-2 top-2 z-10 flex justify-between">
+          <div className={`rounded-md px-2 py-0.5 text-[10px] font-bold backdrop-blur-sm transition ${hud.rearL ? 'bg-rose-600/90 text-white' : 'bg-black/40 text-zinc-300'}`}>
+            {hud.rearL ? '◀ RIVAL BEHIND' : 'MIRROR L'}
+          </div>
+          <div className={`rounded-md px-2 py-0.5 text-[10px] font-bold backdrop-blur-sm transition ${hud.rearR ? 'bg-rose-600/90 text-white' : 'bg-black/40 text-zinc-300'}`}>
+            {hud.rearR ? 'RIVAL BEHIND ▶' : 'MIRROR R'}
+          </div>
+        </div>
+
+        <div ref={mountRef} className="aspect-[16/10] w-full select-none touch-none" />
+
+        {gs.phase === 'done' && (
+          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-black/75 p-5 text-center text-white backdrop-blur-sm">
+            <Trophy size={40} className="text-amber-400" />
+            <div className="font-display text-2xl font-bold">Finish Podium!</div>
+            <div className="space-y-1 text-sm">
+              {finishedNames.map((n, i) => (
+                <div key={n + i} className="font-mono-num">
+                  {i === 0 ? '🥇' : i === 1 ? '🥈' : '🥉'} #{i + 1} {n}
+                </div>
+              ))}
             </div>
-            <button type="button" onClick={() => send({ type: 'rash_next' })} className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-orange-500 px-5 py-2 text-xs font-extrabold text-white"><RotateCcw size={13} /> Race Again</button>
+            {isHost ? (
+              <button type="button" onClick={() => send({ type: 'rash_next' })} className="mt-2 inline-flex items-center gap-2 rounded-full bg-orange-500 px-5 py-2 text-xs font-bold text-white hover:bg-orange-600">
+                <RotateCcw size={14} /> Race Again
+              </button>
+            ) : (
+              <div className="text-xs text-zinc-300">Waiting for host to restart…</div>
+            )}
           </div>
         )}
       </div>
 
-      {/* Tactile Combat + Steer Controls (Mobile & Desktop clickable!) */}
-      <div className="grid grid-cols-5 gap-2">
+      {/* Tactile Combat & Steer Controls (Mobile + Desktop) */}
+      <div className="grid grid-cols-5 gap-1.5">
         <button
           type="button"
-          onPointerDown={(e) => { e.preventDefault(); touchSteerRef.current = -1; }}
+          onPointerDown={() => { touchSteerRef.current = -1; }}
           onPointerUp={() => { touchSteerRef.current = 0; }}
           onPointerLeave={() => { touchSteerRef.current = 0; }}
-          onPointerCancel={() => { touchSteerRef.current = 0; }}
-          className="flex h-12 touch-none select-none items-center justify-center rounded-xl border-2 border-[#18181b] bg-zinc-200 text-base font-black text-[#18181b] shadow-[0_3px_0_#18181b] active:translate-y-0.5 active:shadow-none"
+          className="h-12 select-none rounded-xl border-2 border-[#18181b] bg-zinc-100 text-lg font-black active:bg-zinc-300"
         >
           ←
         </button>
         <button
           type="button"
-          onPointerDown={(e) => { e.preventDefault(); doAttack('punch'); }}
-          className="flex h-12 touch-none select-none items-center justify-center rounded-xl border-2 border-[#18181b] bg-amber-400 text-xs font-black text-zinc-950 shadow-[0_3px_0_#18181b] active:translate-y-0.5 active:shadow-none"
+          onClick={() => doAttack('punch')}
+          className="h-12 select-none rounded-xl border-2 border-[#18181b] bg-amber-400 text-xs font-black text-[#18181b] active:scale-95"
         >
           👊 Z
         </button>
         <button
           type="button"
-          onPointerDown={(e) => { e.preventDefault(); doAttack('kick'); }}
-          className="flex h-12 touch-none select-none items-center justify-center rounded-xl border-2 border-[#18181b] bg-rose-500 text-xs font-black text-white shadow-[0_3px_0_#18181b] active:translate-y-0.5 active:shadow-none"
+          onClick={() => doAttack('kick')}
+          className="h-12 select-none rounded-xl border-2 border-[#18181b] bg-rose-500 text-xs font-black text-white active:scale-95"
         >
           🦵 X
         </button>
         <button
           type="button"
-          onPointerDown={(e) => { e.preventDefault(); triggerNitro(); }}
-          disabled={hud.nitro < 20}
-          className="flex h-12 touch-none select-none items-center justify-center gap-1 rounded-xl border-2 border-[#18181b] bg-orange-500 text-xs font-black text-white shadow-[0_3px_0_#18181b] active:translate-y-0.5 active:shadow-none disabled:opacity-45"
+          onClick={triggerNitro}
+          className="inline-flex h-12 select-none items-center justify-center gap-1 rounded-xl border-2 border-[#18181b] bg-orange-500 text-xs font-black text-white active:scale-95"
         >
           <Flame size={14} /> {hud.nitro}%
         </button>
         <button
           type="button"
-          onPointerDown={(e) => { e.preventDefault(); touchSteerRef.current = 1; }}
+          onPointerDown={() => { touchSteerRef.current = 1; }}
           onPointerUp={() => { touchSteerRef.current = 0; }}
           onPointerLeave={() => { touchSteerRef.current = 0; }}
-          onPointerCancel={() => { touchSteerRef.current = 0; }}
-          className="flex h-12 touch-none select-none items-center justify-center rounded-xl border-2 border-[#18181b] bg-zinc-200 text-base font-black text-[#18181b] shadow-[0_3px_0_#18181b] active:translate-y-0.5 active:shadow-none"
+          className="h-12 select-none rounded-xl border-2 border-[#18181b] bg-zinc-100 text-lg font-black active:bg-zinc-300"
         >
           →
         </button>
+      </div>
+      <div className="text-center text-[11px] text-zinc-500">
+        Steer: <kbd className="rounded bg-zinc-200 px-1">←/→</kbd> · Gas/Brake: <kbd className="rounded bg-zinc-200 px-1">↑/↓</kbd> · Punch: <kbd className="rounded bg-zinc-200 px-1">Z</kbd> · Kick: <kbd className="rounded bg-zinc-200 px-1">X</kbd> · Nitro: <kbd className="rounded bg-zinc-200 px-1">Space</kbd>
       </div>
     </div>
   );

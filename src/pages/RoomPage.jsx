@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Check, Copy, Crown, LogOut, Pencil, Send, Users } from 'lucide-react';
 import { API_WS_BASE, AVATARS, getProfile, saveProfile } from '../lib/profile.js';
@@ -22,7 +22,7 @@ import {
   StroopGame,
   TargetBlitzGame,
 } from '../games/PartyGamesMore.jsx';
-import GameRoadRash from '../games/GameRoadRash.jsx';
+const GameRoadRash = lazy(() => import('../games/GameRoadRash.jsx'));
 
 const ALL_ROOM_GAMES = [
   { id: 'rash', title: 'Nitro Rash', img: '/games/mp-rash.svg', min: 1, max: 20, tag: '20P' },
@@ -328,7 +328,11 @@ export default function RoomPage() {
             </div>
           )}
 
-          {room?.game === 'rash' && <GameRoadRash room={room} pid={profile.id} send={send} />}
+          {room?.game === 'rash' && (
+            <Suspense fallback={<div className="flex aspect-[16/10] items-center justify-center rounded-2xl border-2 border-[#18181b] bg-[#111318] text-xs font-bold text-amber-300">Loading 3D Highway Engine…</div>}>
+              <GameRoadRash room={room} pid={profile.id} send={send} />
+            </Suspense>
+          )}
           {room?.game === 'typing' && <TypingRaceGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'arena' && <ArenaShooterGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'rush' && <NitroRushGame room={room} pid={profile.id} send={send} />}
