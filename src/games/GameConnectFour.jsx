@@ -198,19 +198,19 @@ export default function GameConnectFour() {
       </div>
 
       {/* Cobalt Board */}
-      <div className="grid grid-cols-7 gap-2 rounded-3xl bg-[#1e3a8a] p-3 shadow-xl">
+      <div className="retro-crt grid grid-cols-7 gap-2 rounded-3xl border-4 border-[#18181b] bg-[#1e3a8a] p-3">
         {board.map((row, r) =>
           row.map((cell, c) => (
             <button
-              key={`${r}-${c}`}
+              key={`${r}-${c}-${cell || 'e'}`}
               type="button"
               onMouseEnter={() => setHoverCol(c)}
               onClick={() => { if (!result && !thinking && (mode === 'local' || turn === 'R')) drop(c, turn); }}
-              className={`aspect-square rounded-full transition-all duration-150 ${
-                cell === 'R' ? 'bg-rose-500 shadow-inner'
-                  : cell === 'Y' ? 'bg-amber-400 shadow-inner'
-                    : 'bg-[#f5f4f0]'
-              } ${isWinCell(r, c) ? 'ring-4 ring-emerald-400 scale-105' : ''}`}
+              className={`aspect-square rounded-full transition-colors duration-150 ${
+                cell === 'R' ? 'anim-disc-drop retro-brick bg-rose-500'
+                  : cell === 'Y' ? 'anim-disc-drop retro-brick bg-amber-400'
+                    : 'bg-[#0f172a]/70 shadow-inner'
+              } ${isWinCell(r, c) ? 'anim-pop ring-4 ring-emerald-300' : ''}`}
               aria-label={`Column ${c + 1}`}
             />
           )),

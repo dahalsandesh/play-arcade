@@ -20,3 +20,98 @@ body {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
 }
+
+/* === Retro Arcade CRT, Bevel & Motion === */
+.retro-crt {
+  position: relative;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.08), inset 0 0 28px rgba(0, 0, 0, 0.55), 0 18px 36px -14px rgba(0, 0, 0, 0.45);
+}
+
+.retro-crt::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0) 0px,
+    rgba(255, 255, 255, 0) 2px,
+    rgba(0, 0, 0, 0.14) 2px,
+    rgba(0, 0, 0, 0.14) 4px
+  );
+  border-radius: inherit;
+}
+
+.retro-brick {
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.42),
+    inset -2px -2px 0 rgba(0, 0, 0, 0.34);
+}
+
+@keyframes tile-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.18); filter: brightness(1.15); }
+  100% { transform: scale(1); }
+}
+
+@keyframes tile-spawn {
+  0% { transform: scale(0.35); opacity: 0.2; }
+  65% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes row-flash {
+  0% { background-color: #ffffff; filter: brightness(2.2); transform: scaleY(1.06); }
+  50% { background-color: #fde047; filter: brightness(1.6); transform: scaleY(0.92); }
+  100% { background-color: #ffffff; opacity: 0; transform: scaleY(0.1); }
+}
+
+@keyframes board-shake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-3px, 2px); }
+  40% { transform: translate(3px, -2px); }
+  60% { transform: translate(-2px, -1px); }
+  80% { transform: translate(2px, 1px); }
+}
+
+@keyframes card-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px) rotate(-2deg); }
+  75% { transform: translateX(5px) rotate(2deg); }
+}
+
+@keyframes card-flip-in {
+  0% { transform: perspective(400px) rotateY(90deg) scale(0.92); }
+  100% { transform: perspective(400px) rotateY(0deg) scale(1); }
+}
+
+@keyframes score-float {
+  0% { opacity: 0; transform: translate(-50%, 6px) scale(0.8); }
+  20% { opacity: 1; transform: translate(-50%, -8px) scale(1.12); }
+  100% { opacity: 0; transform: translate(-50%, -46px) scale(0.95); }
+}
+
+@keyframes disc-drop {
+  0% { transform: translateY(-28px) scale(0.96); }
+  72% { transform: translateY(2px) scale(1.03); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes swipe-l { 0% { transform: translateX(0); } 40% { transform: translateX(-6px); } 100% { transform: translateX(0); } }
+@keyframes swipe-r { 0% { transform: translateX(0); } 40% { transform: translateX(6px); } 100% { transform: translateX(0); } }
+@keyframes swipe-u { 0% { transform: translateY(0); } 40% { transform: translateY(-6px); } 100% { transform: translateY(0); } }
+@keyframes swipe-d { 0% { transform: translateY(0); } 40% { transform: translateY(6px); } 100% { transform: translateY(0); } }
+
+.anim-pop { animation: tile-pop 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+.anim-spawn { animation: tile-spawn 190ms cubic-bezier(0.22, 1, 0.36, 1); }
+.anim-row-flash { animation: row-flash 260ms ease-out forwards; }
+.anim-shake { animation: board-shake 220ms ease-out; }
+.anim-card-shake { animation: card-shake 260ms ease-in-out; }
+.anim-card-flip { animation: card-flip-in 190ms ease-out; }
+.anim-float { animation: score-float 850ms ease-out forwards; }
+.anim-disc-drop { animation: disc-drop 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+.anim-swipe-left { animation: swipe-l 140ms ease-out; }
+.anim-swipe-right { animation: swipe-r 140ms ease-out; }
+.anim-swipe-up { animation: swipe-u 140ms ease-out; }
+.anim-swipe-down { animation: swipe-d 140ms ease-out; }

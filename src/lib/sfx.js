@@ -1,4 +1,4 @@
-// Lightweight tactile Web Audio synthesizer — zero audio files required
+// Lightweight retro 8-bit Web Audio chiptune synthesizer — zero audio files required
 let ctx = null;
 const SOUND_KEY = 'play_arcade_sound';
 
@@ -20,29 +20,76 @@ function getCtx() {
   return ctx;
 }
 
-export function tone(freq = 440, ms = 60, type = 'triangle', vol = 0.08) {
+export function tone(freq = 440, ms = 60, type = 'square', vol = 0.06, endFreq = null) {
   const c = getCtx();
   if (!c) return;
+  const now = c.currentTime;
   const o = c.createOscillator();
   const g = c.createGain();
   o.type = type;
-  o.frequency.value = freq;
-  g.gain.setValueAtTime(vol, c.currentTime);
-  g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + ms / 1000);
+  o.frequency.setValueAtTime(freq, now);
+  if (endFreq !== null) {
+    o.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + ms / 1000);
+  }
+  g.gain.setValueAtTime(vol, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + ms / 1000);
   o.connect(g);
   g.connect(c.destination);
-  o.start();
-  o.stop(c.currentTime + ms / 1000);
+  o.start(now);
+  o.stop(now + ms / 1000 + 0.01);
 }
 
 export const sfx = {
-  move: () => tone(260, 35, 'triangle', 0.045),
-  merge: () => { tone(520, 70, 'triangle', 0.08); setTimeout(() => tone(680, 75, 'sine', 0.06), 30); },
-  score: () => { tone(580, 65, 'square', 0.04); setTimeout(() => tone(860, 90, 'triangle', 0.06), 45); },
+  move: () => tone(240, 32, 'square', 0.032, 200),
+  swipe: () => tone(280, 55, 'triangle', 0.055, 520),
+  rotate: () => tone(420, 40, 'square', 0.035, 620),
+  drop: () => tone(160, 65, 'triangle', 0.09, 68),
+  lock: () => tone(135, 55, 'square', 0.045, 72),
   flag: () => tone(380, 45, 'square', 0.04),
-  drop: () => tone(180, 55, 'triangle', 0.08),
-  win: () => { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 110, 'triangle', 0.07), i * 65)); },
-  over: () => { [280, 220, 160].forEach((f, i) => setTimeout(() => tone(f, 120, 'sawtooth', 0.05), i * 80)); },
+  miss: () => tone(165, 110, 'sawtooth', 0.045, 115),
+  boom: () => {
+    tone(140, 190, 'sawtooth', 0.09, 38);
+    setTimeout(() => tone(95, 220, 'square', 0.06, 30), 40);
+  },
+  merge: (val = 4) => {
+    const tier = Math.min(11, Math.max(0, Math.log2(val || 4) - 1));
+    const base = 320 * Math.pow(1.09, tier);
+    tone(base, 65, 'square', 0.042, base * 1.18);
+    setTimeout(() => tone(base * 1.5, 85, 'triangle', 0.06), 32);
+  },
+  combo: (streak = 1) => {
+    const base = 440 + Math.min(8, streak) * 58;
+    tone(base, 60, 'square', 0.04);
+    setTimeout(() => tone(base * 1.25, 85, 'triangle', 0.06), 45);
+  },
+  eat: (score = 1) => {
+    const f = 520 + Math.min(18, score) * 18;
+    tone(f, 52, 'square', 0.04, f * 1.35);
+    setTimeout(() => tone(f * 1.5, 60, 'triangle', 0.05), 35);
+  },
+  score: () => {
+    tone(587, 60, 'square', 0.045);
+    setTimeout(() => tone(880, 95, 'square', 0.04), 48);
+  },
+  clear: (lines = 1) => {
+    const seq = lines >= 4
+      ? [523, 659, 784, 1046, 1318]
+      : lines === 3
+        ? [494, 659, 784, 988]
+        : lines === 2
+          ? [440, 587, 784]
+          : [440, 660];
+    seq.forEach((f, i) => setTimeout(() => tone(f, lines >= 4 ? 95 : 70, 'square', 0.045), i * 48));
+  },
+  levelUp: () => {
+    [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 80, 'square', 0.04), i * 55));
+  },
+  win: () => {
+    [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => tone(f, 110, 'square', 0.042), i * 62));
+  },
+  over: () => {
+    [330, 277, 220, 146].forEach((f, i) => setTimeout(() => tone(f, 125, 'sawtooth', 0.05), i * 85));
+  },
 };
 
 export function getBest(key) {

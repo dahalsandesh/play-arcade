@@ -33,7 +33,7 @@ export default function GamePulse() {
     timersRef.current.forEach(clearTimeout);
     timersRef.current = [];
     setPhase('showing');
-    const gap = Math.max(300, 560 - list.length * 20);
+    const gap = Math.max(210, 560 - list.length * 26);
     list.forEach((padId, i) => {
       const t = setTimeout(() => flashPad(padId, gap - 90), 350 + i * gap);
       timersRef.current.push(t);
@@ -81,14 +81,14 @@ export default function GamePulse() {
         <span className="rounded-full border border-black/10 bg-white px-4 py-1.5 font-bold">Best {best}</span>
       </div>
 
-      <div className="grid grid-cols-2 gap-3.5 rounded-3xl bg-[#18181b] p-4 shadow-xl">
+      <div className={`retro-crt grid grid-cols-2 gap-3.5 rounded-3xl border-4 border-[#18181b] bg-[#0e1412] p-4 ${phase === 'lost' ? 'anim-shake' : ''}`}>
         {PADS.map((p) => (
           <button
             key={p.id}
             type="button"
             disabled={phase !== 'input'}
             onClick={() => tap(p.id)}
-            className={`aspect-square touch-manipulation select-none rounded-2xl transition-all duration-100 ${lit === p.id ? p.active : p.idle} ${phase === 'input' ? 'cursor-pointer opacity-100' : 'opacity-85'}`}
+            className={`retro-brick aspect-square touch-manipulation select-none rounded-2xl transition-all duration-100 ${lit === p.id ? p.active : p.idle} ${phase === 'input' ? 'cursor-pointer opacity-100' : 'opacity-80'}`}
             aria-label={`Pad ${p.label}`}
           />
         ))}

@@ -79,7 +79,7 @@ export default function GameMinesweeper() {
       nb.forEach((row) => row.forEach((cell) => { if (cell.mine) cell.open = true; }));
       setBoard(nb);
       setStatus('lost');
-      sfx.over();
+      sfx.boom();
       return;
     }
     const stack = [[r, c]];
@@ -132,7 +132,7 @@ export default function GameMinesweeper() {
         </div>
       </div>
 
-      <div className="mx-auto overflow-x-auto rounded-2xl bg-[#d6d1c6] p-2.5 shadow-inner">
+      <div className={`retro-crt mx-auto overflow-x-auto rounded-2xl border-4 border-[#18181b] bg-[#191d1b] p-2.5 ${status === 'lost' ? 'anim-shake' : ''}`}>
         <div className="mx-auto grid gap-[3px]" style={{ gridTemplateColumns: `repeat(${cfg.size}, minmax(0, 1fr))`, maxWidth: cfg.size === 9 ? '360px' : '460px' }}>
           {gridCells.flat().map((cell) => (
             <button
@@ -140,13 +140,15 @@ export default function GameMinesweeper() {
               type="button"
               onClick={() => reveal(cell.r, cell.c)}
               onContextMenu={(e) => reveal(cell.r, cell.c, e)}
-              className={`flex aspect-square items-center justify-center rounded-[5px] font-mono-num text-xs font-bold transition sm:text-sm ${
+              className={`flex aspect-square items-center justify-center rounded-[4px] font-mono-num text-xs font-extrabold transition sm:text-sm ${
                 cell.open
-                  ? cell.mine ? 'bg-rose-500 text-white' : 'bg-[#f4f3ef]'
-                  : 'bg-white shadow-sm hover:bg-zinc-50 active:scale-95'
+                  ? cell.mine ? 'bg-rose-500 text-white anim-pop' : 'bg-[#d8d5cc]'
+                  : cell.flag
+                    ? 'retro-brick bg-amber-300 text-rose-700'
+                    : 'retro-brick bg-[#f1efe9] hover:bg-white active:scale-95'
               } ${!cell.mine && cell.open ? NUM_COLORS[cell.count] : ''}`}
             >
-              {cell.open ? (cell.mine ? '●' : cell.count || '') : cell.flag ? '⚑' : ''}
+              {cell.open ? (cell.mine ? '✹' : cell.count || '') : cell.flag ? '⚑' : ''}
             </button>
           ))}
         </div>
