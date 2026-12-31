@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Bomb, Crosshair, Flame, Trophy, Zap } from 'lucide-react';
+import { Bomb, Crosshair, Trophy, Zap } from 'lucide-react';
 import { getNeighbors, getJumps } from '../lib/bagchal.js';
 import { BagchalBoard } from './GameBagchal.jsx';
 import { sfx } from '../lib/sfx.js';
@@ -272,78 +272,7 @@ export function ArenaShooterGame({ room, pid, send }) {
   );
 }
 
-// 3. NITRO DASH (Chaotic Multi-Player Banana Sprint!)
-export function NitroRushGame({ room, pid, send }) {
-  const gs = room.gameState || {};
-  const racers = room.players.map((p) => ({
-    ...p,
-    r: gs.racers?.[p.id] || { pos: 0, stunUntil: 0, color: '#f97316' },
-  })).sort((a, b) => b.r.pos - a.r.pos);
-  const myStun = Date.now() < (gs.racers?.[pid]?.stunUntil || 0);
-
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === ' ' && gs.phase === 'racing') { e.preventDefault(); send({ type: 'rush_tap' }); }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [gs.phase, send]);
-
-  return (
-    <div className="space-y-4">
-      <div className="rounded-2xl bg-[#18181b] p-5 text-white space-y-3">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-bold uppercase tracking-wider text-amber-300">Nitro Dash · Round {gs.round || 1}</span>
-          <button type="button" onClick={() => send({ type: 'rush_next' })} className="rounded-full bg-white/10 px-3 py-1 text-[11px]">Restart</button>
-        </div>
-        {racers.map((p) => {
-          const rank = (gs.finishOrder || []).indexOf(p.id);
-          const stunned = Date.now() < (p.r.stunUntil || 0);
-          return (
-            <div key={p.id} className="space-y-1 text-xs">
-              <div className="flex justify-between">
-                <span className="font-bold">{p.avatar} {p.name} {stunned ? '🍌' : ''} {rank >= 0 ? ['🥇', '🥈', '🥉'][rank] || `#${rank + 1}` : ''}</span>
-                <span className="font-mono-num">{Math.round(p.r.pos)}%</span>
-              </div>
-              <div className="h-3.5 w-full overflow-hidden rounded-full bg-white/10">
-                <div className="h-full rounded-full transition-all duration-100" style={{ width: `${Math.max(4, p.r.pos)}%`, backgroundColor: stunned ? '#facc15' : p.r.color }} />
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      {(gs.finishOrder || []).length > 0 && (
-        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs">
-          <div className="mb-1.5 flex items-center gap-1.5 font-bold uppercase tracking-wider text-amber-900">
-            <Trophy size={13} /> Finish Podium
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {gs.finishOrder.slice(0, 3).map((id, i) => {
-              const p = room.players.find((x) => x.id === id);
-              if (!p) return null;
-              return (
-                <span key={id} className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 font-bold text-zinc-900 ring-1 ring-amber-200">
-                  {['🥇', '🥈', '🥉'][i]} {p.avatar} {p.name}
-                </span>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      <div className="grid grid-cols-2 gap-3">
-        <button type="button" disabled={myStun || gs.phase !== 'racing'} onClick={() => { sfx.move(); send({ type: 'rush_tap' }); }} className="flex h-20 touch-manipulation select-none items-center justify-center gap-2 rounded-2xl bg-orange-500 text-lg font-extrabold text-white shadow-lg active:scale-95 disabled:opacity-50">
-          <Flame size={22} /> {myStun ? 'SLIPPED!' : 'BOOST!'}
-        </button>
-        <button type="button" disabled={gs.phase !== 'racing'} onClick={() => { sfx.flag(); send({ type: 'rush_drop' }); }} className="flex h-20 touch-manipulation select-none items-center justify-center gap-2 rounded-2xl border-2 border-amber-400 bg-amber-50 text-base font-extrabold text-amber-900 active:scale-95 disabled:opacity-50">
-          🍌 Banana Leader
-        </button>
-      </div>
-    </div>
-  );
-}
-
-// 4. TUG-OF-WAR (Red vs Blue!)
+// 3. TUG-OF-WAR (Red vs Blue!)
 export function TugGame({ room, pid, send }) {
   const gs = room.gameState || {};
   const myTeam = gs.teams?.[pid] || 'red';
@@ -364,7 +293,7 @@ export function TugGame({ room, pid, send }) {
       {gs.winner ? (
         <button type="button" onClick={() => send({ type: 'tug_next' })} className="rounded-full bg-[#18181b] px-6 py-2.5 text-sm font-bold text-white">Play Again</button>
       ) : (
-        <button type="button" onClick={() => { sfx.drop(); send({ type: 'tug_pull' }); }} className={`h-24 w-full touch-manipulation select-none rounded-3xl text-2xl font-extrabold text-white shadow-xl active:scale-95 ${myTeam === 'red' ? 'bg-rose-500' : 'bg-sky-500'}`}>
+        <button type="button" onPointerDown={(e) => { e.preventDefault(); sfx.drop(); send({ type: 'tug_pull' }); }} className={`h-24 w-full touch-none select-none rounded-3xl text-2xl font-extrabold text-white shadow-xl active:scale-95 ${myTeam === 'red' ? 'bg-rose-500' : 'bg-sky-500'}`}>
           PULL FOR {myTeam.toUpperCase()}! 💪
         </button>
       )}
@@ -454,7 +383,7 @@ export function BombGame({ room, pid, send }) {
       {gs.phase === 'ticking' && isHolder && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {(gs.opts || []).map((v) => (
-            <button key={v} type="button" onClick={() => { sfx.move(); send({ type: 'bomb_answer', val: v }); }} className="h-14 rounded-2xl border-2 border-black/15 bg-white font-mono-num text-xl font-bold hover:border-amber-500">
+            <button key={v} type="button" onPointerDown={(e) => { e.preventDefault(); sfx.move(); send({ type: 'bomb_answer', val: v }); }} className="h-14 touch-none select-none rounded-2xl border-2 border-black/15 bg-white font-mono-num text-xl font-bold hover:border-amber-500 active:scale-95">
               {v}
             </button>
           ))}
@@ -495,7 +424,7 @@ export function BuzzerGame({ room, send }) {
         </div>
         <div className="font-display mt-1 text-2xl font-bold sm:text-3xl">{gs.prompt}</div>
       </div>
-      <button type="button" onClick={() => { sfx.score(); send({ type: 'buzzer_hit' }); }} className="flex h-36 w-full touch-manipulation select-none items-center justify-center gap-2 rounded-3xl bg-rose-500 text-3xl font-extrabold text-white shadow-xl active:scale-95">
+      <button type="button" onPointerDown={(e) => { e.preventDefault(); sfx.score(); send({ type: 'buzzer_hit' }); }} className="flex h-36 w-full touch-none select-none items-center justify-center gap-2 rounded-3xl bg-rose-500 text-3xl font-extrabold text-white shadow-xl active:scale-95">
         <Zap size={30} /> BUZZ IN!
       </button>
       {(gs.buzzes || []).length > 0 && (

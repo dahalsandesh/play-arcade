@@ -215,7 +215,7 @@ const VALID_GAMES = new Set([
   'draw', 'trivia', 'reaction', 'rps', 'ttt', 'bagchal',
   'emoji', 'highlow', 'stroop', 'targets', 'mduel', 'rash',
   'wyr', 'knowme', 'dots', 'thumbwar', 'likely', 'nblitz',
-  'wavelength', 'hockey', 'ttal',
+  'wavelength', 'hockey', 'ttal', 'checkers',
 ]);
 
 const WAVELENGTH_SPECTRUM = [
@@ -233,7 +233,32 @@ const WAVELENGTH_SPECTRUM = [
   ['Chill Weekend', 'Chaotic Weekend'],
   ['Sweet Text', 'Cringe Text'],
   ['Forgivable', 'Unforgivable'],
+  ['Low Effort', 'High Effort'],
+  ['Common', 'Rare'],
+  ['Quiet Vibe', 'Loud Energy'],
+  ['Spontaneous', 'Overplanned'],
+  ['Guilty Pleasure', 'Proud Flex'],
+  ['Better Hot', 'Better Cold'],
+  ['Small Talk', 'Deep Talk'],
+  ['Street Classic', 'Fancy Fine Dining'],
+  ['Red Flag', 'Green Flag'],
+  ['Movie Night', 'Outdoor Adventure'],
+  ['Nostalgic', 'Trendy'],
+  ['Weird Food', 'Comfort Food'],
 ];
+
+function initCheckers(p1, p2) {
+  const board = Array(64).fill(null);
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if ((r + c) % 2 === 1) {
+        if (r < 3) board[r * 8 + c] = 'b'; // top player (p2)
+        else if (r > 4) board[r * 8 + c] = 'r'; // bottom player (p1)
+      }
+    }
+  }
+  return { p1, p2, board, turn: 'r', winnerName: '', captured: { r: 0, b: 0 } };
+}
 
 const WYR_DECKS = {
   couples: [
@@ -496,16 +521,6 @@ export class GameRoom {
       return;
     }
 
-    if (game === 'rush') {
-      const racers = {};
-      online.forEach((p, i) => {
-        racers[p.id] = { pos: 0, stunUntil: 0, color: ARENA_COLORS[i % ARENA_COLORS.length] };
-      });
-      this.gameState = { racers, finishOrder: [], phase: 'racing', round: (this.gameState.round || 0) + 1 };
-      this.broadcastState();
-      return;
-    }
-
     if (game === 'tug') {
       const teams = {};
       shuffle(online).forEach((p, i) => { teams[p.id] = i % 2 === 0 ? 'red' : 'blue'; });
@@ -666,6 +681,14 @@ export class GameRoom {
         phase: 'writing', authorId, statements: [], lieIdx: -1, votes: {}, round: 1,
       };
       this.addSystemMsg('🤥 Two Truths & a Lie started!');
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'checkers') {
+      const online = this.connectedPlayers();
+      this.gameState = initCheckers(online[0]?.id || this.hostId, online[1]?.id || null);
+      this.addSystemMsg('♟️ Checkers 1v1 started! Red moves first.');
       this.broadcastState();
       return;
     }
@@ -1180,6 +1203,12 @@ export class GameRoom {
           }
         }
         this.broadcastState();
+      } else if (msg.type === 'wyr_reveal' && gs.phase === 'voting') {
+        gs.phase = 'reveal';
+        if (Object.keys(gs.votes).length > 0) gs.played += 1;
+        const vals = Object.values(gs.votes);
+        if (vals.length >= 2 && vals.every((v) => v === vals[0])) gs.matches += 1;
+        this.broadcastState();
       } else if (msg.type === 'wyr_next') {
         const deck = gs.deck || shuffle(WYR_DECKS[gs.mode || 'couples']);
         const nextIdx = (gs.idx + 1) % deck.length;
@@ -1253,6 +1282,11 @@ export class GameRoom {
           if (pts === 100) this.addSystemMsg(`🎯 BULLSEYE! ${p.name} matched ${diff} away (+100)!`);
         }
         this.broadcastState();
+      } else if (msg.type === 'wl_skip' && gs.phase === 'clue') {
+        const spec = randFrom(WAVELENGTH_SPECTRUM.filter((s) => s[0] !== gs.left));
+        gs.left = spec[0]; gs.right = spec[1];
+        gs.target = 10 + Math.floor(Math.random() * 81);
+        this.broadcastState();
       } else if (msg.type === 'wl_next') {
         const online = this.connectedPlayers();
         const curI = online.findIndex((x) => x.id === gs.clueGiverId);
@@ -1318,6 +1352,56 @@ export class GameRoom {
         const nextAuthor = online[(curI + 1) % Math.max(1, online.length)]?.id || this.hostId;
         this.gameState = { phase: 'writing', authorId: nextAuthor, statements: [], lieIdx: -1, votes: {}, round: (gs.round || 1) + 1 };
         this.broadcastState();
+      }
+      return;
+    }
+
+    // --- CHECKERS 1v1 (Classic 8x8 Tap Board Game) ---
+    if (this.game === 'checkers') {
+      const gs = this.gameState;
+      if (msg.type === 'ck_move' && !gs.winnerName) {
+        if (!gs.p2 && pid !== gs.p1) gs.p2 = pid;
+        const myCol = pid === gs.p1 ? 'r' : pid === gs.p2 ? 'b' : null;
+        if (!myCol || myCol !== gs.turn) return;
+        const from = Number(msg.from), to = Number(msg.to);
+        const piece = gs.board[from];
+        if (!piece || piece.toLowerCase() !== myCol || gs.board[to]) return;
+        const fr = Math.floor(from / 8), fc = from % 8, tr = Math.floor(to / 8), tc = to % 8;
+        const dr = tr - fr, dc = tc - fc;
+        const isKing = piece === 'R' || piece === 'B';
+        const fwd = myCol === 'r' ? -1 : 1;
+
+        let valid = false;
+        let capturedIdx = -1;
+        if (Math.abs(dc) === 1 && ((dr === fwd) || (isKing && Math.abs(dr) === 1))) {
+          valid = true;
+        } else if (Math.abs(dc) === 2 && ((dr === fwd * 2) || (isKing && Math.abs(dr) === 2))) {
+          const mid = ((fr + tr) / 2) * 8 + (fc + tc) / 2;
+          const mp = gs.board[mid];
+          if (mp && mp.toLowerCase() !== myCol) { valid = true; capturedIdx = mid; }
+        }
+        if (!valid) return;
+
+        gs.board[from] = null;
+        if (capturedIdx >= 0) {
+          gs.board[capturedIdx] = null;
+          gs.captured[myCol] = (gs.captured[myCol] || 0) + 1;
+        }
+        // Promote to King!
+        gs.board[to] = (myCol === 'r' && tr === 0) ? 'R' : (myCol === 'b' && tr === 7) ? 'B' : piece;
+        gs.turn = myCol === 'r' ? 'b' : 'r';
+
+        const rLeft = gs.board.filter((x) => x && x.toLowerCase() === 'r').length;
+        const bLeft = gs.board.filter((x) => x && x.toLowerCase() === 'b').length;
+        if (rLeft === 0 || bLeft === 0) {
+          const wid = rLeft === 0 ? gs.p2 : gs.p1;
+          gs.winnerName = this.players.get(wid)?.name || 'Winner';
+          const wp = this.players.get(wid); if (wp) { wp.score += 80; wp.wins += 1; }
+          this.addSystemMsg(`♟️ ${gs.winnerName} won Checkers!`);
+        }
+        this.broadcastState();
+      } else if (msg.type === 'ck_next') {
+        this.startGame('checkers');
       }
       return;
     }
@@ -1539,38 +1623,6 @@ export class GameRoom {
           }
         }
       }
-      return;
-    }
-
-    // --- NITRO DASH ---
-    if (this.game === 'rush') {
-      const gs = this.gameState;
-      if (!gs.racers[pid]) gs.racers[pid] = { pos: 0, stunUntil: 0, color: randFrom(ARENA_COLORS) };
-      if (msg.type === 'rush_tap' && gs.phase === 'racing') {
-        const r = gs.racers[pid];
-        if (Date.now() < r.stunUntil || r.pos >= 100) return;
-        const step = Math.random() < 0.12 ? 9 : 4.2;
-        r.pos = Math.min(100, r.pos + step);
-        if (r.pos >= 100 && !gs.finishOrder.includes(pid)) {
-          gs.finishOrder.push(pid);
-          const rank = gs.finishOrder.length;
-          p.score += rank === 1 ? 100 : rank === 2 ? 65 : 35;
-          if (rank === 1) p.wins += 1;
-          this.addSystemMsg(`🏎️ ${p.name} crossed #${rank}!`);
-          if (gs.finishOrder.length >= Math.min(3, Math.max(1, this.connectedPlayers().length))) gs.phase = 'done';
-        }
-        this.broadcastState();
-      }
-      if (msg.type === 'rush_drop' && gs.phase === 'racing') {
-        // Stun the current leader briefly (funny chaos button!)
-        const leader = Object.entries(gs.racers).filter(([id, r]) => id !== pid && r.pos < 100).sort((a, b) => b[1].pos - a[1].pos)[0];
-        if (leader) {
-          leader[1].stunUntil = Date.now() + 1400;
-          this.addSystemMsg(`🍌 ${p.name} dropped a banana on ${this.players.get(leader[0])?.name || 'leader'}!`);
-          this.broadcastState();
-        }
-      }
-      if (msg.type === 'rush_next') this.startGame('rush');
       return;
     }
 
@@ -1854,6 +1906,18 @@ export class GameRoom {
         if (this.game === 'draw' && this.gameState.drawerId === pid && this.gameState.phase === 'drawing' && remaining.length) {
           this.gameState.drawerId = remaining[0].id;
           this.addSystemMsg(`${remaining[0].name} took over drawing!`);
+        }
+        if (this.game === 'wavelength' && this.gameState.clueGiverId === pid && this.gameState.phase === 'clue' && remaining.length) {
+          this.gameState.clueGiverId = remaining[0].id;
+          this.addSystemMsg(`${remaining[0].name} took over Wavelength clue!`);
+        }
+        if (this.game === 'knowme' && this.gameState.subjectId === pid && this.gameState.phase === 'answering' && remaining.length) {
+          this.gameState.subjectId = remaining[0].id;
+          this.addSystemMsg(`${remaining[0].name} is now in the hot seat!`);
+        }
+        if (this.game === 'ttal' && this.gameState.authorId === pid && this.gameState.phase === 'writing' && remaining.length) {
+          this.gameState.authorId = remaining[0].id;
+          this.addSystemMsg(`${remaining[0].name} took over Two Truths & a Lie!`);
         }
         this.broadcastState();
       }

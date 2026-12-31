@@ -51,6 +51,7 @@ const MULTI_GAMES = [
   { id: 'wyr', title: 'Would You Rather', img: '/games/mp-wyr.svg', tag: '💕 2P', group: 'duel' },
   { id: 'knowme', title: 'Know Me Better', img: '/games/mp-knowme.svg', tag: '💕 2P', group: 'duel' },
   { id: 'dots', title: 'Dots & Boxes', img: '/games/mp-dots.svg', tag: '2P', group: 'duel' },
+  { id: 'checkers', title: 'Checkers 1v1', img: '/games/mp-checkers.svg', tag: '📱 2P', group: 'duel' },
   { id: 'thumbwar', title: 'Thumb War', img: '/games/mp-thumbwar.svg', tag: '📱 2P', group: 'duel' },
   { id: 'bagchal', title: 'Bagchal 1v1', img: '/games/bagchal.webp', tag: '2P', group: 'duel' },
   { id: 'ttt', title: 'Tic-Tac-Toe', img: '/games/tic-tac-toe.svg', tag: '2P', group: 'duel' },

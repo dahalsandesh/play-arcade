@@ -124,8 +124,8 @@ export function HighLowGame({ room, pid, send }) {
       <div className="grid grid-cols-2 gap-3">
         <button
           type="button"
-          onClick={() => { sfx.rotate(); send({ type: 'hl_bet', pick: 'higher' }); }}
-          className={`flex h-16 touch-manipulation items-center justify-center rounded-2xl text-base font-extrabold transition active:scale-95 ${
+          onPointerDown={(e) => { e.preventDefault(); sfx.rotate(); send({ type: 'hl_bet', pick: 'higher' }); }}
+          className={`flex h-16 touch-none select-none items-center justify-center rounded-2xl text-base font-extrabold transition active:scale-95 ${
             myBet === 'higher' ? 'bg-emerald-500 text-zinc-950 ring-4 ring-emerald-200' : 'bg-[#18181b] text-emerald-300'
           }`}
         >
@@ -133,8 +133,8 @@ export function HighLowGame({ room, pid, send }) {
         </button>
         <button
           type="button"
-          onClick={() => { sfx.rotate(); send({ type: 'hl_bet', pick: 'lower' }); }}
-          className={`flex h-16 touch-manipulation items-center justify-center rounded-2xl text-base font-extrabold transition active:scale-95 ${
+          onPointerDown={(e) => { e.preventDefault(); sfx.rotate(); send({ type: 'hl_bet', pick: 'lower' }); }}
+          className={`flex h-16 touch-none select-none items-center justify-center rounded-2xl text-base font-extrabold transition active:scale-95 ${
             myBet === 'lower' ? 'bg-rose-500 text-white ring-4 ring-rose-200' : 'bg-[#18181b] text-rose-400'
           }`}
         >
@@ -188,8 +188,8 @@ export function StroopGame({ room, pid, send }) {
             key={b.name}
             type="button"
             disabled={Boolean(myAns) || gs.phase === 'done'}
-            onClick={() => { sfx.move(); send({ type: 'stroop_pick', color: b.name }); }}
-            className={`h-16 touch-manipulation rounded-2xl text-sm font-black tracking-widest shadow-md transition active:scale-95 disabled:opacity-45 ${b.bg}`}
+            onPointerDown={(e) => { e.preventDefault(); if (!myAns && gs.phase !== 'done') { sfx.move(); send({ type: 'stroop_pick', color: b.name }); } }}
+            className={`h-16 touch-none select-none rounded-2xl text-sm font-black tracking-widest shadow-md transition active:scale-95 disabled:opacity-45 ${b.bg}`}
           >
             {b.name}
           </button>

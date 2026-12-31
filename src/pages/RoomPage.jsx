@@ -11,7 +11,6 @@ import {
   BombGame,
   BuzzerGame,
   ImpostorGame,
-  NitroRushGame,
   TugGame,
   TypingRaceGame,
 } from '../games/PartyGames.jsx';
@@ -35,6 +34,7 @@ import {
   TwoTruthsGame,
   WavelengthGame,
 } from '../games/CoupleGamesMore.jsx';
+import { CheckersGame } from '../games/GameCheckers.jsx';
 const GameRoadRash = lazy(() => import('../games/GameRoadRash.jsx'));
 
 const ALL_ROOM_GAMES = [
@@ -62,6 +62,7 @@ const ALL_ROOM_GAMES = [
   { id: 'wyr', title: 'Would You Rather', img: '/games/mp-wyr.svg', min: 2, max: 2, tag: '💕 2P' },
   { id: 'knowme', title: 'Know Me Better', img: '/games/mp-knowme.svg', min: 2, max: 2, tag: '💕 2P' },
   { id: 'dots', title: 'Dots & Boxes', img: '/games/mp-dots.svg', min: 2, max: 2, tag: '2P' },
+  { id: 'checkers', title: 'Checkers 1v1', img: '/games/mp-checkers.svg', min: 2, max: 2, tag: '📱 2P' },
   { id: 'thumbwar', title: 'Thumb War', img: '/games/mp-thumbwar.svg', min: 2, max: 2, tag: '📱 2P' },
   { id: 'bagchal', title: 'Bagchal 1v1', img: '/games/bagchal.webp', min: 2, max: 2, tag: '2P' },
   { id: 'ttt', title: 'Tic-Tac-Toe', img: '/games/tic-tac-toe.svg', min: 2, max: 2, tag: '2P' },
@@ -394,7 +395,6 @@ export default function RoomPage() {
           )}
           {room?.game === 'typing' && <TypingRaceGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'arena' && <ArenaShooterGame room={room} pid={profile.id} send={send} />}
-          {room?.game === 'rush' && <NitroRushGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'tug' && <TugGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'impostor' && <ImpostorGame room={room} pid={profile.id} impostorRole={impostorRole} send={send} />}
           {room?.game === 'bomb' && <BombGame room={room} pid={profile.id} send={send} />}
@@ -419,6 +419,7 @@ export default function RoomPage() {
           {room?.game === 'wavelength' && <WavelengthGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'hockey' && <AirHockeyGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'ttal' && <TwoTruthsGame room={room} pid={profile.id} send={send} />}
+          {room?.game === 'checkers' && <CheckersGame room={room} pid={profile.id} send={send} />}
 
           <div className="flex flex-wrap items-center gap-1.5">
             {['🔥', '😂', '👏', '😱', '🍌', 'GG'].map((em) => (

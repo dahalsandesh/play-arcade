@@ -77,7 +77,8 @@ export function WavelengthGame({ room, pid, send }) {
             </div>
             <div className="flex gap-2">
               <input value={clue} onChange={(e) => setClue(e.target.value)} maxLength={40} placeholder="e.g. Rooftop chai" className="h-11 min-w-0 flex-1 rounded-xl border border-black/15 px-3 text-base sm:text-sm" />
-              <button type="submit" disabled={!clue.trim()} className="rounded-xl bg-[#18181b] px-4 text-xs font-bold text-white disabled:opacity-40">Send Clue</button>
+              <button type="button" onClick={() => send({ type: 'wl_skip' })} className="rounded-xl border border-black/15 bg-zinc-50 px-3 text-xs font-bold text-zinc-700 hover:bg-zinc-100">Skip</button>
+              <button type="submit" disabled={!clue.trim()} className="rounded-xl bg-[#18181b] px-4 text-xs font-bold text-white disabled:opacity-40">Send</button>
             </div>
           </form>
         )}
@@ -128,7 +129,8 @@ export function AirHockeyGame({ room, pid, send }) {
   const gs = room.gameState || {};
   const isP1 = pid === gs.p1;
   const p1Name = room.players.find((p) => p.id === gs.p1)?.name || 'P1';
-  const p2Name = room.players.find((p) => p.id === gs.p2)?.name || 'Waiting…';
+  const hasRealP2 = Boolean(gs.p2 && room.players.find((p) => p.id === gs.p2 && p.connected));
+  const p2Name = hasRealP2 ? (room.players.find((p) => p.id === gs.p2)?.name || 'P2') : 'AI Bot';
 
   const W = 360;
   const H = 520;
@@ -140,6 +142,8 @@ export function AirHockeyGame({ room, pid, send }) {
   const myPad = useRef({ x: W / 2, y: isP1 ? H - 70 : 70 });
   const opPad = useRef({ x: W / 2, y: isP1 ? 70 : H - 70 });
   const puck = useRef({ x: W / 2, y: H / 2, vx: 3.2, vy: 3.8 });
+  const trail = useRef([]);
+  const goalFlash = useRef(0);
   const lastSend = useRef(0);
 
   useEffect(() => {
@@ -198,12 +202,22 @@ export function AirHockeyGame({ room, pid, send }) {
         // Goals
         const inGoalX = Math.abs(pk.x - W / 2) < GOAL_W / 2;
         if (pk.y < PR) {
-          if (inGoalX) { sfx.win(); send({ type: 'hk_goal', scorer: 1 }); resetPuck(1); }
+          if (inGoalX) { sfx.win(); goalFlash.current = 30; send({ type: 'hk_goal', scorer: 1 }); resetPuck(1); }
           else { pk.y = PR; pk.vy = Math.abs(pk.vy); }
         }
         if (pk.y > H - PR) {
-          if (inGoalX) { sfx.win(); send({ type: 'hk_goal', scorer: 2 }); resetPuck(-1); }
+          if (inGoalX) { sfx.win(); goalFlash.current = 30; send({ type: 'hk_goal', scorer: 2 }); resetPuck(-1); }
           else { pk.y = H - PR; pk.vy = -Math.abs(pk.vy); }
+        }
+
+        // Smooth AI opponent goalie/striker when waiting for P2!
+        if (!hasRealP2) {
+          const targetX = pk.y < H * 0.58 ? pk.x : W / 2;
+          const targetY = pk.y < H * 0.45 && Math.abs(pk.x - opPad.current.x) < 60 ? Math.min(H / 2 - MR - 8, pk.y - 10) : 66;
+          opPad.current.x += Math.max(-4.5, Math.min(4.5, targetX - opPad.current.x)) * 0.72;
+          opPad.current.y += Math.max(-4.0, Math.min(4.0, targetY - opPad.current.y)) * 0.55;
+          opPad.current.x = Math.max(MR, Math.min(W - MR, opPad.current.x));
+          opPad.current.y = Math.max(MR, Math.min(H / 2 - MR, opPad.current.y));
         }
 
         collide(myPad.current);
@@ -238,15 +252,34 @@ export function AirHockeyGame({ room, pid, send }) {
       ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(p2p.x, p2p.y, MR, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 4; ctx.stroke();
 
+      // Glowing Puck Trail
+      trail.current.push({ x: puck.current.x, y: puck.current.y });
+      if (trail.current.length > 7) trail.current.shift();
+      trail.current.forEach((pt, idx) => {
+        ctx.fillStyle = `rgba(250, 204, 21, ${(idx + 1) * 0.06})`;
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, PR * (0.45 + idx * 0.07), 0, Math.PI * 2); ctx.fill();
+      });
+
       // Puck
       ctx.fillStyle = '#facc15';
       ctx.beginPath(); ctx.arc(puck.current.x, puck.current.y, PR, 0, Math.PI * 2); ctx.fill();
+
+      // Goal Flash Overlay
+      if (goalFlash.current > 0) {
+        goalFlash.current -= 1;
+        ctx.fillStyle = `rgba(250, 204, 21, ${(goalFlash.current / 30) * 0.35})`;
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#fff';
+        ctx.font = '900 42px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('GOAL!', W / 2, H / 2 + 12);
+      }
 
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [isP1, gs.winnerName, send]);
+  }, [isP1, hasRealP2, gs.winnerName, send]);
 
   const movePad = (e) => {
     const cv = cvRef.current;
@@ -274,8 +307,8 @@ export function AirHockeyGame({ room, pid, send }) {
       <div className="relative mx-auto max-w-[360px] overflow-hidden rounded-2xl border-4 border-[#18181b] shadow-xl">
         <canvas
           ref={cvRef} width={W} height={H}
-          onPointerMove={(e) => { if (e.buttons || e.pointerType === 'touch') movePad(e); }}
-          onPointerDown={movePad}
+          onPointerMove={(e) => { if (e.buttons || e.pointerType === 'touch') { e.preventDefault(); movePad(e); } }}
+          onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); movePad(e); }}
           className="h-auto w-full touch-none select-none"
         />
         {gs.winnerName && (

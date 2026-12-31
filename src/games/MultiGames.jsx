@@ -266,8 +266,8 @@ export function ReactionGame({ room, pid, send }) {
     <div className="space-y-4">
       <button
         type="button"
-        onMouseDown={() => { if (gs.phase === 'waiting' || gs.phase === 'go') { sfx.drop(); send({ type: 'reaction_tap' }); } }}
-        className={`flex h-64 w-full flex-col items-center justify-center rounded-3xl text-center text-white shadow-lg transition active:scale-[0.99] ${bg}`}
+        onPointerDown={(e) => { e.preventDefault(); if (gs.phase === 'waiting' || gs.phase === 'go') { sfx.drop(); send({ type: 'reaction_tap' }); } }}
+        className={`flex h-64 w-full touch-none select-none flex-col items-center justify-center rounded-3xl text-center text-white shadow-lg transition active:scale-[0.99] ${bg}`}
       >
         <div className="text-xs font-bold uppercase tracking-[0.2em] opacity-80">Round {gs.round || 1}</div>
         <div className="font-display mt-2 text-4xl font-bold sm:text-5xl">
@@ -386,7 +386,7 @@ export function RpsGame({ room, pid, send }) {
       {gs.phase === 'picking' && (
         <div className="grid grid-cols-3 gap-3">
           {['rock', 'paper', 'scissors'].map((c) => (
-            <button key={c} type="button" disabled={hasPicked} onClick={() => { sfx.move(); send({ type: 'rps_pick', choice: c }); }} className="flex flex-col items-center gap-1 rounded-2xl border-2 border-black/10 bg-white py-6 text-sm font-bold capitalize transition hover:border-amber-500 disabled:opacity-50">
+            <button key={c} type="button" disabled={hasPicked} onClick={() => { sfx.move(); send({ type: 'rps_pick', choice: c }); }} className="flex touch-manipulation flex-col items-center gap-1 rounded-2xl border-2 border-black/10 bg-white py-6 text-sm font-bold capitalize transition hover:border-amber-500 active:scale-95 disabled:opacity-50">
               <span className="text-4xl">{ICONS[c]}</span>
               {c}
             </button>

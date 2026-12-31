@@ -65,15 +65,22 @@ export function WouldYouRatherGame({ room, pid, send }) {
         })}
       </div>
 
-      <div className="flex items-center justify-between rounded-xl border border-black/10 bg-white px-4 py-2.5 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/10 bg-white px-4 py-2.5 text-xs">
         <span className="font-semibold text-zinc-600">
           {gs.phase === 'reveal' ? 'Votes revealed!' : `${votes.length} voted · Waiting for everyone…`}
         </span>
-        {gs.phase === 'reveal' && (
-          <button type="button" onClick={() => send({ type: 'wyr_next' })} className="rounded-full bg-[#18181b] px-4 py-1.5 font-bold text-white">
-            Next Dilemma →
-          </button>
-        )}
+        <div className="flex items-center gap-1.5">
+          {gs.phase === 'voting' && votes.length > 0 && (
+            <button type="button" onClick={() => send({ type: 'wyr_reveal' })} className="rounded-full border border-black/15 bg-zinc-50 px-3 py-1.5 font-bold text-zinc-700 hover:bg-zinc-100">
+              Reveal Now
+            </button>
+          )}
+          {gs.phase === 'reveal' && (
+            <button type="button" onClick={() => send({ type: 'wyr_next' })} className="rounded-full bg-[#18181b] px-4 py-1.5 font-bold text-white">
+              Next Dilemma →
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -139,11 +146,26 @@ export function KnowMeGame({ room, pid, send }) {
               ? (isSubject ? 'Your answer is locked! Waiting for guesses…' : 'Pick what you think they chose!')
               : 'Answer revealed!'}
         </span>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {gs.phase === 'answering' && (
-            <button type="button" onClick={() => send({ type: 'knowme_swap' })} className="rounded-full border border-black/15 bg-white px-3 py-1.5 font-bold text-zinc-700 hover:bg-zinc-100">
-              Switch Person
-            </button>
+            room.players.filter((p) => p.connected).length > 2 ? (
+              room.players.filter((p) => p.connected).map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => send({ type: 'knowme_swap', targetId: p.id })}
+                  className={`rounded-full px-2.5 py-1 text-[10px] font-bold transition ${
+                    gs.subjectId === p.id ? 'bg-purple-600 text-white' : 'border border-black/15 bg-white text-zinc-700'
+                  }`}
+                >
+                  {p.avatar} {p.name}
+                </button>
+              ))
+            ) : (
+              <button type="button" onClick={() => send({ type: 'knowme_swap' })} className="rounded-full border border-black/15 bg-white px-3 py-1.5 font-bold text-zinc-700 hover:bg-zinc-100">
+                Switch Person
+              </button>
+            )
           )}
           {gs.phase === 'reveal' && (
             <button type="button" onClick={() => send({ type: 'knowme_next' })} className="rounded-full bg-[#18181b] px-4 py-1.5 font-bold text-white">
@@ -296,12 +318,21 @@ export function MostLikelyGame({ room, pid, send }) {
   const votes = Object.values(gs.votes || {});
   const counts = {};
   for (const t of votes) counts[t] = (counts[t] || 0) + 1;
+  const topEntry = gs.phase === 'reveal'
+    ? Object.entries(counts).sort((a, b) => b[1] - a[1])[0]
+    : null;
+  const winnerPlayer = topEntry ? room.players.find((p) => p.id === topEntry[0]) : null;
 
   return (
     <div className="space-y-4">
       <div className="rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-4 text-center text-white shadow-sm">
         <div className="text-[10px] font-bold uppercase tracking-widest opacity-85">Most Likely To</div>
         <h2 className="font-display mt-1 text-xl font-bold sm:text-2xl">{gs.prompt}</h2>
+        {winnerPlayer && (
+          <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1 text-xs font-black text-indigo-800 shadow">
+            🏆 {winnerPlayer.avatar} {winnerPlayer.name} ({topEntry[1]} vote{topEntry[1] === 1 ? '' : 's'})
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
