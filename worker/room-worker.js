@@ -162,6 +162,8 @@ const EMOJI_PROMPTS = [
   'Football Match', 'Midnight Code', 'Power Cut', 'Cold Morning', 'Guitar Solo', 'Road Trip',
   'Ice Cream', 'Campfire', 'Beach Sunset', 'Server Crash', 'Gold Medal', 'Magic Trick',
   'Sushi Roll', 'Bicycle Race', 'Jungle Safari', 'Snowfall', 'Tea Time', 'Treasure Map',
+  'Time Travel', 'Hot Spring', 'Karaoke Night', 'Moon Walk', 'Haunted House', 'Lunch Break',
+  'Zoom Call', 'Fireworks', 'Desert Storm', 'Ninja Move', 'Book Club', 'Weekend Nap',
 ];
 
 const STROOP_COLORS = [
@@ -448,8 +450,7 @@ export class GameRoom {
     }
 
     if (game === 'targets') {
-      this.gameState = makeTarget({});
-      this.broadcastState();
+      this.spawnNextTarget({});
       return;
     }
 
@@ -488,6 +489,47 @@ export class GameRoom {
         }
       }, 65000));
     }
+  }
+
+  spawnNextTarget(scores, lastHit = '') {
+    this.clearTimers();
+    const next = makeTarget(scores);
+    next.lastHit = lastHit;
+    this.gameState = next;
+    this.broadcastState();
+    // Auto-expire bomb decoys so the room never stalls waiting for a misclick!
+    if (next.kind === 'bomb') {
+      const bombId = next.id;
+      this.timers.push(setTimeout(() => {
+        if (this.game === 'targets' && this.gameState.id === bombId && !this.gameState.winnerName) {
+          this.spawnNextTarget(this.gameState.scores, 'Bomb expired!');
+        }
+      }, 1900));
+    }
+  }
+
+  resolveHighLowFlip() {
+    const gs = this.gameState;
+    if (!Object.keys(gs.bets || {}).length) return;
+    const nextCard = makeDeckCard();
+    const prev = gs.card;
+    const diff = nextCard.val - prev.val;
+    const winners = [];
+    for (const [id, b] of Object.entries(gs.bets)) {
+      const win = diff === 0 || (diff > 0 && b === 'higher') || (diff < 0 && b === 'lower');
+      if (win) {
+        gs.streaks[id] = (gs.streaks[id] || 0) + 1;
+        const pl = this.players.get(id);
+        if (pl) { pl.score += 15 + Math.min(20, gs.streaks[id] * 5); winners.push(pl.name); }
+      } else {
+        gs.streaks[id] = 0;
+      }
+    }
+    gs.prevCard = prev;
+    gs.card = nextCard;
+    gs.bets = {};
+    gs.round += 1;
+    gs.lastNote = diff === 0 ? `Tie (${nextCard.label})! Everyone keeps streak.` : `${prev.label} → ${nextCard.label} (${diff > 0 ? 'HIGHER' : 'LOWER'}) · ${winners.length ? `${winners.join(', ')} ✓` : 'Nobody got it!'}`;
   }
 
   startBombRound(holderId, durationMs = 13000) {
@@ -630,27 +672,10 @@ export class GameRoom {
         const pick = msg.pick === 'higher' ? 'higher' : 'lower';
         gs.bets[pid] = pick;
         const needed = Math.max(1, this.connectedPlayers().length);
-        if (Object.keys(gs.bets).length >= needed) {
-          const nextCard = makeDeckCard();
-          const prev = gs.card;
-          const diff = nextCard.val - prev.val;
-          const winners = [];
-          for (const [id, b] of Object.entries(gs.bets)) {
-            const win = diff === 0 || (diff > 0 && b === 'higher') || (diff < 0 && b === 'lower');
-            if (win) {
-              gs.streaks[id] = (gs.streaks[id] || 0) + 1;
-              const pl = this.players.get(id);
-              if (pl) { pl.score += 15 + Math.min(20, gs.streaks[id] * 5); winners.push(pl.name); }
-            } else {
-              gs.streaks[id] = 0;
-            }
-          }
-          gs.prevCard = prev;
-          gs.card = nextCard;
-          gs.bets = {};
-          gs.round += 1;
-          gs.lastNote = diff === 0 ? `Tie (${nextCard.label})! Everyone keeps streak.` : `${prev.label} → ${nextCard.label} (${diff > 0 ? 'HIGHER' : 'LOWER'}) · ${winners.length ? `${winners.join(', ')} ✓` : 'Nobody got it!'}`;
-        }
+        if (Object.keys(gs.bets).length >= needed) this.resolveHighLowFlip();
+        this.broadcastState();
+      } else if (msg.type === 'hl_force_flip' && pid === this.hostId) {
+        this.resolveHighLowFlip();
         this.broadcastState();
       } else if (msg.type === 'hl_next') {
         this.startGame('highlow');
@@ -664,6 +689,7 @@ export class GameRoom {
       if (msg.type === 'stroop_pick' && gs.phase === 'playing' && !gs.answered[pid]) {
         const ok = String(msg.color || '') === gs.inkName;
         gs.answered[pid] = ok ? 'ok' : 'bad';
+        let shouldAdvance = false;
         if (ok) {
           const isFirst = Object.values(gs.answered).filter((v) => v === 'ok').length === 1;
           const pts = isFirst ? 25 : 12;
@@ -671,21 +697,32 @@ export class GameRoom {
           gs.roundScores[pid] = (gs.roundScores[pid] || 0) + pts;
           if (isFirst) {
             gs.winnerName = `${p.name} (+${pts})`;
-            if (gs.round >= gs.maxRounds) {
-              gs.phase = 'done';
-              const top = Object.entries(gs.roundScores).sort((a, b) => b[1] - a[1])[0];
-              if (top && this.players.get(top[0])) this.players.get(top[0]).wins += 1;
-            } else {
-              this.timers.push(setTimeout(() => {
-                if (this.game === 'stroop' && this.gameState.phase === 'playing') {
-                  this.gameState = { ...makeStroopRound(gs.round + 1), roundScores: gs.roundScores };
-                  this.broadcastState();
-                }
-              }, 750));
-            }
+            shouldAdvance = true;
           }
         } else {
           p.score = Math.max(0, p.score - 5);
+          // Prevent soft-lock if EVERY connected player answers wrong!
+          const onlineCount = Math.max(1, this.connectedPlayers().length);
+          const anyCorrect = Object.values(gs.answered).some((v) => v === 'ok');
+          if (!anyCorrect && Object.keys(gs.answered).length >= onlineCount) {
+            gs.winnerName = 'Nobody got it!';
+            shouldAdvance = true;
+          }
+        }
+        if (shouldAdvance) {
+          if (gs.round >= gs.maxRounds) {
+            gs.phase = 'done';
+            const top = Object.entries(gs.roundScores).sort((a, b) => b[1] - a[1])[0];
+            if (top && this.players.get(top[0])) this.players.get(top[0]).wins += 1;
+          } else {
+            const roundNow = gs.round;
+            this.timers.push(setTimeout(() => {
+              if (this.game === 'stroop' && this.gameState.phase === 'playing' && this.gameState.round === roundNow) {
+                this.gameState = { ...makeStroopRound(roundNow + 1), roundScores: gs.roundScores };
+                this.broadcastState();
+              }
+            }, 820));
+          }
         }
         this.broadcastState();
       } else if (msg.type === 'stroop_next') {
@@ -702,15 +739,13 @@ export class GameRoom {
         gs.scores[pid] = Math.max(0, (gs.scores[pid] || 0) + delta);
         p.score = Math.max(0, p.score + delta);
         if (gs.scores[pid] >= 120) {
+          this.clearTimers();
           gs.winnerName = p.name;
           p.wins += 1;
           this.addSystemMsg(`🎯 ${p.name} won Target Blitz (120 pts)!`);
           this.broadcastState();
         } else {
-          const next = makeTarget(gs.scores);
-          next.lastHit = `${p.name} ${delta > 0 ? `+${delta}` : delta}`;
-          this.gameState = next;
-          this.broadcastState();
+          this.spawnNextTarget(gs.scores, `${p.name} ${delta > 0 ? `+${delta}` : delta}`);
         }
       } else if (msg.type === 'target_next') {
         this.startGame('targets');
@@ -1104,7 +1139,17 @@ export class GameRoom {
       this.sessions.delete(server);
       if (![...this.sessions.values()].includes(pid) && this.players.has(pid)) {
         this.players.get(pid).connected = false;
-        if (this.hostId === pid) this.hostId = this.connectedPlayers()[0]?.id || null;
+        const remaining = this.connectedPlayers();
+        if (this.hostId === pid) this.hostId = remaining[0]?.id || null;
+        // Reassign clue giver / drawer automatically so rooms never stall on disconnect
+        if (this.game === 'emoji' && this.gameState.giverId === pid && this.gameState.phase === 'guessing' && remaining.length) {
+          this.gameState.giverId = remaining[0].id;
+          this.addSystemMsg(`${remaining[0].name} took over Emoji clues!`);
+        }
+        if (this.game === 'draw' && this.gameState.drawerId === pid && this.gameState.phase === 'drawing' && remaining.length) {
+          this.gameState.drawerId = remaining[0].id;
+          this.addSystemMsg(`${remaining[0].name} took over drawing!`);
+        }
         this.broadcastState();
       }
     };

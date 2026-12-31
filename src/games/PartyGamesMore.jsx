@@ -87,6 +87,7 @@ export function HighLowGame({ room, pid, send }) {
   const myStreak = gs.streaks?.[pid] || 0;
   const pickedCount = Object.keys(gs.bets || {}).length;
   const onlineCount = room.players.filter((p) => p.connected).length;
+  const isHost = room.hostId === pid;
 
   return (
     <div className="space-y-4">
@@ -110,7 +111,14 @@ export function HighLowGame({ room, pid, send }) {
         </div>
 
         <div className="mt-4 font-mono-num text-xs text-emerald-200">{gs.lastNote}</div>
-        <div className="mt-1 text-[11px] text-zinc-400">{pickedCount}/{onlineCount} locked in</div>
+        <div className="mt-2 flex items-center justify-center gap-2 text-[11px] text-zinc-400">
+          <span>{pickedCount}/{onlineCount} locked in</span>
+          {isHost && pickedCount > 0 && pickedCount < onlineCount && (
+            <button type="button" onClick={() => send({ type: 'hl_force_flip' })} className="rounded-full bg-amber-400/20 px-2.5 py-0.5 text-[10px] font-bold text-amber-300 hover:bg-amber-400/30">
+              Flip now
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
@@ -162,6 +170,9 @@ export function StroopGame({ room, pid, send }) {
             <div className="font-display text-5xl font-black tracking-wider sm:text-6xl" style={{ color: gs.inkHex || '#ef4444' }}>
               {gs.word || 'BLUE'}
             </div>
+            {gs.winnerName && (
+              <div className="mt-2 font-mono-num text-xs font-bold text-amber-300">{gs.winnerName}</div>
+            )}
             {myAns && (
               <div className={`mt-3 font-mono-num text-xs font-bold ${myAns === 'ok' ? 'text-emerald-400' : 'text-rose-400'}`}>
                 {myAns === 'ok' ? '✓ Fast hit!' : '✗ Wrong color (-5)'}

@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { Check, Copy, Crown, LogOut, Pencil, Send, Users } from 'lucide-react';
 import { API_WS_BASE, AVATARS, getProfile, saveProfile } from '../lib/profile.js';
 import { useIsTouchMobile } from '../lib/device.js';
+import { sfx } from '../lib/sfx.js';
 import { DrawGame, ReactionGame, RpsGame, TriviaGame, TttGame } from '../games/MultiGames.jsx';
 import {
   ArenaShooterGame,
@@ -23,29 +24,30 @@ import {
 } from '../games/PartyGamesMore.jsx';
 
 const ALL_ROOM_GAMES = [
-  { id: 'typing', title: '⌨️ Typing Race', desc: 'Live nitro typing speed race + WPM track', min: 1, max: 30, tag: 'Desktop', desktopOnly: true },
-  { id: 'arena', title: '🔫 Arena Blaster', desc: 'Top-down 2D shooter — move & fire live', min: 1, max: 20, tag: 'Up to 20' },
-  { id: 'rush', title: '🏎️ Nitro Dash', desc: 'Tap boost & drop bananas on the leader!', min: 1, max: 30, tag: 'Up to 30' },
-  { id: 'tug', title: '💪 Tug-of-War', desc: 'Auto Red vs Blue team pulling chaos', min: 2, max: 30, tag: 'Teams' },
-  { id: 'impostor', title: '🕵️ Office Impostor', desc: 'Secret location — vote out the spy!', min: 3, max: 25, tag: '3+ Players' },
-  { id: 'bomb', title: '💣 Hot Potato Bomb', desc: 'Solve fast math to pass the ticking bomb', min: 2, max: 20, tag: 'Up to 20' },
-  { id: 'buzzer', title: '🚨 Buzzer Blitz', desc: 'Fastest finger locks in verbal questions', min: 2, max: 30, tag: 'Up to 30' },
-  { id: 'draw', title: '🎨 Draw & Guess', desc: 'Shared canvas, secret word, chat race', min: 2, max: 20, tag: 'Up to 20' },
-  { id: 'trivia', title: '🧠 Trivia Sprint', desc: 'Tech, Nepal & world timed quiz', min: 1, max: 30, tag: 'Up to 30' },
-  { id: 'reaction', title: '⚡ Reaction Duel', desc: 'Wait for green — ms leaderboard', min: 1, max: 30, tag: 'Up to 30' },
-  { id: 'rps', title: '✂️ RPS Showdown', desc: 'Simultaneous secret picks for everyone', min: 2, max: 30, tag: 'Up to 30' },
-  { id: 'emoji', title: '😄 Emoji Code', desc: 'Send emoji clues — chat races to guess', min: 2, max: 30, tag: 'Up to 30' },
-  { id: 'highlow', title: '🃏 Higher or Lower', desc: 'Card streak duel for the whole room', min: 1, max: 30, tag: 'Up to 30' },
-  { id: 'stroop', title: '🎨 Color Trap', desc: 'Tap the INK color, not the word!', min: 1, max: 30, tag: 'Up to 30' },
-  { id: 'targets', title: '🎯 Target Blitz', desc: 'Race to hit live popping bullseyes', min: 1, max: 30, tag: 'Up to 30' },
-  { id: 'mduel', title: '🧩 Memory Duel', desc: 'Shared 4×4 board live pair race', min: 1, max: 30, tag: 'Up to 30' },
-  { id: 'bagchal', title: '🐯 Bagchal 1v1', desc: 'Traditional Nepal Tigers & Goats online', min: 2, max: 2, tag: '2 Players' },
-  { id: 'ttt', title: '❌ Tic-Tac-Toe 1v1', desc: 'Classic head-to-head + spectators', min: 2, max: 2, tag: '2 Players' },
+  { id: 'typing', title: 'Typing Race', img: '/games/mp-typing.svg', min: 1, max: 30, tag: 'PC', desktopOnly: true },
+  { id: 'arena', title: 'Arena Blaster', img: '/games/mp-arena.svg', min: 1, max: 20, tag: '20P' },
+  { id: 'rush', title: 'Nitro Dash', img: '/games/mp-rush.svg', min: 1, max: 30, tag: '30P' },
+  { id: 'tug', title: 'Tug-of-War', img: '/games/mp-tug.svg', min: 2, max: 30, tag: 'Teams' },
+  { id: 'impostor', title: 'Impostor', img: '/games/mp-impostor.svg', min: 3, max: 25, tag: '3+' },
+  { id: 'bomb', title: 'Bomb Pass', img: '/games/mp-bomb.svg', min: 2, max: 20, tag: '20P' },
+  { id: 'buzzer', title: 'Buzzer Blitz', img: '/games/mp-buzzer.svg', min: 2, max: 30, tag: '30P' },
+  { id: 'draw', title: 'Draw & Guess', img: '/games/mp-draw.svg', min: 2, max: 20, tag: '20P' },
+  { id: 'trivia', title: 'Trivia Sprint', img: '/games/mp-trivia.svg', min: 1, max: 30, tag: '30P' },
+  { id: 'reaction', title: 'Reaction Duel', img: '/games/mp-reaction.svg', min: 1, max: 30, tag: '30P' },
+  { id: 'rps', title: 'RPS Showdown', img: '/games/mp-rps.svg', min: 2, max: 30, tag: '30P' },
+  { id: 'emoji', title: 'Emoji Code', img: '/games/mp-emoji.svg', min: 2, max: 30, tag: '30P' },
+  { id: 'highlow', title: 'Higher/Lower', img: '/games/mp-highlow.svg', min: 1, max: 30, tag: '30P' },
+  { id: 'stroop', title: 'Color Trap', img: '/games/mp-stroop.svg', min: 1, max: 30, tag: '30P' },
+  { id: 'targets', title: 'Target Blitz', img: '/games/mp-targets.svg', min: 1, max: 30, tag: '30P' },
+  { id: 'mduel', title: 'Memory Duel', img: '/games/mp-mduel.svg', min: 1, max: 30, tag: '30P' },
+  { id: 'bagchal', title: 'Bagchal 1v1', img: '/games/mp-bagchal.svg', min: 2, max: 2, tag: '2P' },
+  { id: 'ttt', title: 'Tic-Tac-Toe', img: '/games/mp-ttt.svg', min: 2, max: 2, tag: '2P' },
 ];
 
 export default function RoomPage() {
   const { code: rawCode } = useParams();
   const code = String(rawCode || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+  const isTouchMobile = useIsTouchMobile();
 
   const [profile, setProfile] = useState(getProfile);
   const [nameInput, setNameInput] = useState(profile.name || '');
@@ -64,6 +66,10 @@ export default function RoomPage() {
 
   const wsRef = useRef(null);
   const strokesRef = useRef([]);
+  const lastGameRef = useRef('lobby');
+  const lastCountRef = useRef(0);
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
 
   useEffect(() => {
     document.title = `Room ${code} — Play Arcade Multiplayer`;
@@ -71,7 +77,7 @@ export default function RoomPage() {
 
   useEffect(() => {
     if (!joined || !code) return undefined;
-    const url = `${API_WS_BASE}/api/room/${code}/ws?pid=${encodeURIComponent(profile.id)}&name=${encodeURIComponent(profile.name)}&avatar=${encodeURIComponent(profile.avatar)}`;
+    const url = `${API_WS_BASE}/api/room/${code}/ws?pid=${encodeURIComponent(profileRef.current.id)}&name=${encodeURIComponent(profileRef.current.name)}&avatar=${encodeURIComponent(profileRef.current.avatar)}`;
     const ws = new WebSocket(url);
     wsRef.current = ws;
 
@@ -81,6 +87,11 @@ export default function RoomPage() {
       try {
         const msg = JSON.parse(ev.data);
         if (msg.type === 'state') {
+          const onlineNow = (msg.players || []).filter((p) => p.connected).length;
+          if (lastCountRef.current > 0 && onlineNow > lastCountRef.current) sfx.move();
+          lastCountRef.current = onlineNow;
+          if (msg.game && msg.game !== lastGameRef.current && msg.game !== 'lobby') sfx.levelUp();
+          lastGameRef.current = msg.game || 'lobby';
           setRoom(msg);
           if (msg.secretWord) setSecretWord(msg.secretWord);
           else if (msg.game !== 'draw' && msg.game !== 'emoji') setSecretWord('');
@@ -113,7 +124,7 @@ export default function RoomPage() {
       clearInterval(ping);
       ws.close();
     };
-  }, [joined, code, profile.id, profile.name, profile.avatar]);
+  }, [joined, code]);
 
   const send = (obj) => {
     if (wsRef.current?.readyState === 1) wsRef.current.send(JSON.stringify(obj));
@@ -125,6 +136,10 @@ export default function RoomPage() {
     if (!clean) return;
     const saved = saveProfile({ name: clean.slice(0, 20), avatar: avatarInput });
     setProfile(saved);
+    if (joined && wsRef.current?.readyState === 1) {
+      // Live in-place profile update — zero WebSocket reconnect blip!
+      wsRef.current.send(JSON.stringify({ type: 'update_profile', name: saved.name, avatar: saved.avatar }));
+    }
     setJoined(true);
     setEditingProfile(false);
   };
@@ -176,7 +191,6 @@ export default function RoomPage() {
   }
 
   const isHost = room?.hostId === profile.id;
-  const isTouchMobile = useIsTouchMobile();
   const players = [...(room?.players || [])].sort((a, b) => b.score - a.score);
   const onlineCount = players.filter((p) => p.connected).length;
 
@@ -281,26 +295,28 @@ export default function RoomPage() {
                 )}
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3">
                 {visibleGames.map((g) => (
                   <button
                     key={g.id}
                     type="button"
                     disabled={!isHost}
                     onClick={() => send({ type: 'select_game', game: g.id })}
-                    className="rounded-2xl border border-black/10 bg-[#f9f8f5] p-4 text-left transition hover:border-orange-400 hover:bg-orange-50/40 disabled:opacity-65"
+                    className="group block min-w-0 text-left disabled:opacity-60"
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="text-sm font-bold text-[#18181b]">{g.title}</span>
-                      <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-zinc-500 ring-1 ring-black/10">{g.tag}</span>
+                    <div className="relative aspect-square overflow-hidden rounded-2xl border border-black/10 bg-[#0f1714] shadow-sm transition group-hover:-translate-y-0.5 group-hover:ring-2 group-hover:ring-orange-400">
+                      <img src={g.img} alt={g.title} loading="lazy" className="h-full w-full object-cover" />
+                      <span className="font-mono-num absolute right-1.5 top-1.5 rounded-md bg-black/75 px-1.5 py-0.5 text-[9px] font-bold text-orange-300 backdrop-blur-sm">
+                        {g.tag}
+                      </span>
                     </div>
-                    <div className="mt-1 text-xs text-zinc-500">{g.desc}</div>
+                    <div className="mt-1 truncate text-center text-[11px] font-bold text-[#18181b] sm:text-xs">{g.title}</div>
                   </button>
                 ))}
               </div>
               {onlineCount === 1 && (
                 <div className="rounded-xl bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
-                  Tip: While waiting, you can also play <Link to="/bagchal" className="font-bold underline">Bagchal vs AI</Link>, <Link to="/2048" className="font-bold underline">2048</Link>, or <Link to="/wordle" className="font-bold underline">Wordle</Link>.
+                  Warm up solo: <Link to="/block-drop" className="font-bold underline">Block Drop</Link>, <Link to="/flappy" className="font-bold underline">Flappy</Link>, <Link to="/bagchal" className="font-bold underline">Bagchal AI</Link>, or <Link to="/tic-tac-toe" className="font-bold underline">Minimax TTT</Link>.
                 </div>
               )}
             </div>
