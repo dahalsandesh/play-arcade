@@ -470,10 +470,29 @@ export function BombGame({ room, pid, send }) {
 // 7. BUZZER BLITZ
 export function BuzzerGame({ room, send }) {
   const gs = room.gameState || {};
+  const firstBuzz = (gs.buzzes || [])[0];
+  const [timer, setTimer] = useState(10);
+
+  useEffect(() => {
+    if (!firstBuzz) { setTimer(10); return undefined; }
+    const start = Date.now();
+    const id = setInterval(() => {
+      setTimer(Math.max(0, 10 - Math.floor((Date.now() - start) / 1000)));
+    }, 250);
+    return () => clearInterval(id);
+  }, [firstBuzz?.id, gs.prompt]);
+
   return (
     <div className="space-y-4 text-center">
       <div className="rounded-2xl bg-[#18181b] p-5 text-white">
-        <div className="text-[10px] font-bold uppercase tracking-widest text-amber-300">Fastest Answer Wins!</div>
+        <div className="flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-widest text-amber-300">
+          <span>Fastest Answer Wins!</span>
+          {firstBuzz && (
+            <span className={`font-mono-num rounded-full px-2 py-0.5 ${timer <= 3 ? 'bg-rose-600 text-white' : 'bg-white/15 text-white'}`}>
+              {timer}s to speak
+            </span>
+          )}
+        </div>
         <div className="font-display mt-1 text-2xl font-bold sm:text-3xl">{gs.prompt}</div>
       </div>
       <button type="button" onClick={() => { sfx.score(); send({ type: 'buzzer_hit' }); }} className="flex h-36 w-full touch-manipulation select-none items-center justify-center gap-2 rounded-3xl bg-rose-500 text-3xl font-extrabold text-white shadow-xl active:scale-95">

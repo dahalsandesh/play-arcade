@@ -30,6 +30,11 @@ import {
   ThumbWarGame,
   WouldYouRatherGame,
 } from '../games/CoupleAndMobileGames.jsx';
+import {
+  AirHockeyGame,
+  TwoTruthsGame,
+  WavelengthGame,
+} from '../games/CoupleGamesMore.jsx';
 const GameRoadRash = lazy(() => import('../games/GameRoadRash.jsx'));
 
 const ALL_ROOM_GAMES = [
@@ -38,7 +43,6 @@ const ALL_ROOM_GAMES = [
   { id: 'likely', title: 'Most Likely To', img: '/games/mp-likely.svg', min: 2, max: 30, tag: '📱 30P' },
   { id: 'typing', title: 'Typing Race', img: '/games/mp-typing.svg', min: 1, max: 30, tag: 'PC', desktopOnly: true },
   { id: 'arena', title: 'Arena Blaster', img: '/games/mp-arena.svg', min: 1, max: 20, tag: '20P' },
-  { id: 'rush', title: 'Nitro Dash', img: '/games/mp-rush.svg', min: 1, max: 30, tag: '30P' },
   { id: 'tug', title: 'Tug-of-War', img: '/games/mp-tug.svg', min: 2, max: 30, tag: 'Teams' },
   { id: 'impostor', title: 'Impostor', img: '/games/mp-impostor.svg', min: 3, max: 25, tag: '3+' },
   { id: 'bomb', title: 'Bomb Pass', img: '/games/mp-bomb.svg', min: 2, max: 20, tag: '20P' },
@@ -52,6 +56,9 @@ const ALL_ROOM_GAMES = [
   { id: 'stroop', title: 'Color Trap', img: '/games/mp-stroop.svg', min: 1, max: 30, tag: '30P' },
   { id: 'targets', title: 'Target Blitz', img: '/games/mp-targets.svg', min: 1, max: 30, tag: '30P' },
   { id: 'mduel', title: 'Memory Duel', img: '/games/mp-mduel.svg', min: 1, max: 30, tag: '30P' },
+  { id: 'wavelength', title: 'Sync Wavelength', img: '/games/mp-wavelength.svg', min: 2, max: 2, tag: '💕 2P' },
+  { id: 'hockey', title: 'Air Hockey', img: '/games/mp-hockey.svg', min: 2, max: 2, tag: '📱 2P' },
+  { id: 'ttal', title: 'Two Truths & Lie', img: '/games/mp-ttal.svg', min: 2, max: 12, tag: '💕 2P+' },
   { id: 'wyr', title: 'Would You Rather', img: '/games/mp-wyr.svg', min: 2, max: 2, tag: '💕 2P' },
   { id: 'knowme', title: 'Know Me Better', img: '/games/mp-knowme.svg', min: 2, max: 2, tag: '💕 2P' },
   { id: 'dots', title: 'Dots & Boxes', img: '/games/mp-dots.svg', min: 2, max: 2, tag: '2P' },
@@ -128,6 +135,10 @@ export default function RoomPage() {
           window.dispatchEvent(new CustomEvent('arcade:rash_pos', { detail: msg }));
         } else if (msg.type === 'rash_hit') {
           window.dispatchEvent(new CustomEvent('arcade:rash_hit', { detail: msg }));
+        } else if (msg.type === 'hk_paddle') {
+          window.dispatchEvent(new CustomEvent('arcade:hk_paddle', { detail: msg }));
+        } else if (msg.type === 'hk_puck') {
+          window.dispatchEvent(new CustomEvent('arcade:hk_puck', { detail: msg }));
         } else if (msg.type === 'burst') {
           const id = `${Date.now()}-${Math.random()}`;
           setBursts((prev) => [...prev.slice(-6), { id, emoji: msg.emoji, name: msg.name }]);
@@ -405,6 +416,9 @@ export default function RoomPage() {
           {room?.game === 'thumbwar' && <ThumbWarGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'likely' && <MostLikelyGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'nblitz' && <NumberBlitzGame room={room} pid={profile.id} send={send} />}
+          {room?.game === 'wavelength' && <WavelengthGame room={room} pid={profile.id} send={send} />}
+          {room?.game === 'hockey' && <AirHockeyGame room={room} pid={profile.id} send={send} />}
+          {room?.game === 'ttal' && <TwoTruthsGame room={room} pid={profile.id} send={send} />}
 
           <div className="flex flex-wrap items-center gap-1.5">
             {['🔥', '😂', '👏', '😱', '🍌', 'GG'].map((em) => (

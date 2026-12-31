@@ -211,11 +211,29 @@ function makeMduelCards() {
 
 const ARENA_COLORS = ['#f97316', '#3b82f6', '#10b981', '#ec4899', '#eab308', '#a855f7', '#06b6d4', '#ef4444'];
 const VALID_GAMES = new Set([
-  'lobby', 'typing', 'arena', 'rush', 'tug', 'impostor', 'bomb', 'buzzer',
+  'lobby', 'typing', 'arena', 'tug', 'impostor', 'bomb', 'buzzer',
   'draw', 'trivia', 'reaction', 'rps', 'ttt', 'bagchal',
   'emoji', 'highlow', 'stroop', 'targets', 'mduel', 'rash',
   'wyr', 'knowme', 'dots', 'thumbwar', 'likely', 'nblitz',
+  'wavelength', 'hockey', 'ttal',
 ]);
+
+const WAVELENGTH_SPECTRUM = [
+  ['Cheap Date', 'Luxury Date'],
+  ['Harmless Lie', 'Dealbreaker'],
+  ['Overrated', 'Underrated'],
+  ['Early Bird', 'Night Owl'],
+  ['Introvert Move', 'Extrovert Move'],
+  ['Old School', 'Futuristic'],
+  ['Cute Habit', 'Annoying Habit'],
+  ['Safe Plan', 'Wild Risk'],
+  ['Hot Take', 'Cold Fact'],
+  ['Budget Snack', 'Gourmet Meal'],
+  ['Boring', 'Addictive'],
+  ['Chill Weekend', 'Chaotic Weekend'],
+  ['Sweet Text', 'Cringe Text'],
+  ['Forgivable', 'Unforgivable'],
+];
 
 const WYR_DECKS = {
   couples: [
@@ -229,6 +247,20 @@ const WYR_DECKS = {
     ['Receive a handwritten love letter', 'Receive a surprise playlist of 20 songs'],
     ['Relive your very first date', 'Fast-forward to your 10th anniversary trip'],
     ['Slow dance in the kitchen at 2 AM', 'Karaoke duet in front of strangers'],
+    ['Matching hoodies every trip', 'Sharing one pair of headphones on buses'],
+    ['Never forget an anniversary', 'Always pick the best restaurant first try'],
+    ['Spend New Year on a snowy peak', 'Spend New Year on a quiet beach'],
+    ['One big dream wedding', 'Tiny secret elopement + huge honeymoon'],
+    ['Morning coffee in bed every day', 'Surprise dinner once a week'],
+    ['Always agree on the movie', 'Always agree on what to eat'],
+    ['Have a dog together', 'Have a cat together'],
+    ['Take silly photo booth strips', 'Dress up fancy once a month'],
+    ['Learn a new language together', 'Learn to cook 10 dishes together'],
+    ['Watch every sunset for a month', 'Stargaze from a rooftop all night'],
+    ['Live near the ocean forever', 'Live near the Himalayas forever'],
+    ['Write letters to open in 5 years', 'Make a yearly photo scrapbook'],
+    ['Surprise each other with flowers', 'Surprise each other with favorite snacks'],
+    ['Road trip with no GPS', 'All-inclusive resort with zero plans'],
   ],
   friends: [
     ['Give up coffee/tea for a year', 'Give up fast food for a year'],
@@ -241,6 +273,18 @@ const WYR_DECKS = {
     ['Win a lottery ticket secretly', 'Be famous everywhere you walk'],
     ['Work 4 days × 10 hours', 'Work 5 days × 7 hours'],
     ['Only whisper when talking', 'Only shout when excited'],
+    ['Lose all phone battery at 5 PM', 'Have slow 3G internet forever'],
+    ['Time travel 100 years back', 'Time travel 100 years forward'],
+    ['Speak every language fluently', 'Play every instrument perfectly'],
+    ['Always step on wet socks', 'Always bite your tongue eating'],
+    ['Live in a treehouse', 'Live in an underwater pod'],
+    ['Never wait in traffic again', 'Never wait in airport lines again'],
+    ['Swap jobs with your boss for a day', 'Have your mom review your memes'],
+    ['Unlimited street momo for life', 'Unlimited iced coffee for life'],
+    ['Be able to fly at walking speed', 'Teleport only once per week'],
+    ['Delete all photos from before 2020', 'Never take a selfie again'],
+    ['Only watch comedy movies', 'Only watch thriller movies'],
+    ['Stay awake 48 hours straight', 'Sleep 16 hours every weekend'],
   ],
 };
 
@@ -253,6 +297,18 @@ const KNOWME_PROMPTS = [
   { q: 'On vacation, I prefer…', opts: ['Mountains & cold', 'Beach & sun', 'Big city lights', 'Quiet village'] },
   { q: 'Which texting style is most me?', opts: ['Fast instant replies', 'Voice note essays', 'Meme / sticker king', 'Replies in my head'] },
   { q: 'My secret red flag?', opts: ['Always 5 mins late', 'Too many tabs open', 'Overthinks texts', 'Steals fries'] },
+  { q: 'What makes me laugh fastest?', opts: ['Bad dad jokes', 'Sarcasm & roasts', 'Funny animal clips', 'Inside jokes'] },
+  { q: 'My dream pet?', opts: ['Golden Retriever', 'Lazy cat', 'Red panda', 'No pets'] },
+  { q: 'Movie night pick?', opts: ['Horror / Thriller', 'Rom-com', 'Sci-fi / Action', 'Documentary'] },
+  { q: 'When shopping, I usually…', opts: ['Buy in 2 minutes', 'Compare 10 tabs', 'Window shop only', 'Impulse buy snacks'] },
+  { q: 'My phone battery right now is probably…', opts: ['80–100%', '40–79%', '15–39%', 'Under 15%'] },
+  { q: 'Morning alarm habit?', opts: ['Up on alarm #1', 'Snooze twice', '5 alarms, 5 mins apart', 'Wake up before alarm'] },
+  { q: 'Which compliment hits me best?', opts: ['You are funny', 'You are reliable', 'You look great', 'You are smart'] },
+  { q: 'If I won $10,000 today…', opts: ['Book a trip', 'Save / invest it', 'Upgrade my setup', 'Throw a feast'] },
+  { q: 'Favorite weather?', opts: ['Rain & chai', 'Crisp winter sun', 'Cool mountain breeze', 'Warm summer night'] },
+  { q: 'In a friend group, I am the…', opts: ['Planner', 'Meme sender', 'Therapist / listener', 'Chaos instigator'] },
+  { q: 'First thing I notice about someone?', opts: ['Their smile', 'Their humor', 'Their shoes / style', 'Their vibe / energy'] },
+  { q: 'My biggest weak spot?', opts: ['Late-night snacks', 'Staying up scrolling', 'Saying yes too fast', 'Over-apologizing'] },
 ];
 
 const LIKELY_PROMPTS = [
@@ -553,10 +609,10 @@ export class GameRoom {
     }
 
     if (game === 'wyr') {
-      const deck = WYR_DECKS.couples;
+      const deck = shuffle(WYR_DECKS.couples);
       this.gameState = {
         mode: 'couples', idx: 0, phase: 'voting', votes: {}, matches: 0, played: 0,
-        pair: deck[0], total: deck.length,
+        pair: deck[0], deck, total: deck.length,
       };
       this.addSystemMsg('💕 Would You Rather started!');
       this.broadcastState();
@@ -565,13 +621,51 @@ export class GameRoom {
 
     if (game === 'knowme') {
       const online = this.connectedPlayers();
-      const subjectId = online[0]?.id || this.hostId;
-      const p = KNOWME_PROMPTS[0];
+      const subjectId = online[Math.floor(Math.random() * Math.max(1, online.length))]?.id || this.hostId;
+      const deck = shuffle(KNOWME_PROMPTS);
+      const p = deck[0];
       this.gameState = {
         idx: 0, phase: 'answering', subjectId, secretChoice: null, guesses: {},
-        matches: 0, played: 0, q: p.q, opts: p.opts, total: KNOWME_PROMPTS.length,
+        matches: 0, played: 0, q: p.q, opts: p.opts, deck, total: deck.length,
       };
       this.addSystemMsg('💘 Know Me Better started!');
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'wavelength') {
+      const online = this.connectedPlayers();
+      const clueGiverId = online[Math.floor(Math.random() * Math.max(1, online.length))]?.id || this.hostId;
+      const spec = randFrom(WAVELENGTH_SPECTRUM);
+      this.gameState = {
+        phase: 'clue', clueGiverId, left: spec[0], right: spec[1],
+        target: 10 + Math.floor(Math.random() * 81), clue: '', guess: 50,
+        lastScore: 0, round: 1,
+      };
+      this.addSystemMsg('📡 Sync Wavelength started!');
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'hockey') {
+      const online = this.connectedPlayers();
+      const p1 = online[0]?.id || this.hostId;
+      const p2 = online[1]?.id || null;
+      this.gameState = {
+        p1, p2, score1: 0, score2: 0, winnerName: '', round: 1,
+      };
+      this.addSystemMsg('🏒 Air Hockey 1v1! First to 5 goals!');
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'ttal') {
+      const online = this.connectedPlayers();
+      const authorId = online[Math.floor(Math.random() * Math.max(1, online.length))]?.id || this.hostId;
+      this.gameState = {
+        phase: 'writing', authorId, statements: [], lieIdx: -1, votes: {}, round: 1,
+      };
+      this.addSystemMsg('🤥 Two Truths & a Lie started!');
       this.broadcastState();
       return;
     }
@@ -1065,12 +1159,12 @@ export class GameRoom {
       return;
     }
 
-    // --- WOULD YOU RATHER? (Couple & Friends Mode) ---
+    // --- WOULD YOU RATHER? (Couple & Friends Mode — Shuffled!) ---
     if (this.game === 'wyr') {
       const gs = this.gameState;
       if (msg.type === 'wyr_mode' && (msg.mode === 'couples' || msg.mode === 'friends')) {
-        const deck = WYR_DECKS[msg.mode];
-        this.gameState = { mode: msg.mode, idx: 0, phase: 'voting', votes: {}, matches: 0, played: 0, pair: deck[0], total: deck.length };
+        const deck = shuffle(WYR_DECKS[msg.mode]);
+        this.gameState = { mode: msg.mode, idx: 0, phase: 'voting', votes: {}, matches: 0, played: 0, pair: deck[0], deck, total: deck.length };
         this.broadcastState();
       } else if (msg.type === 'wyr_vote' && gs.phase === 'voting' && (msg.choice === 0 || msg.choice === 1)) {
         gs.votes[pid] = msg.choice;
@@ -1087,7 +1181,7 @@ export class GameRoom {
         }
         this.broadcastState();
       } else if (msg.type === 'wyr_next') {
-        const deck = WYR_DECKS[gs.mode || 'couples'];
+        const deck = gs.deck || shuffle(WYR_DECKS[gs.mode || 'couples']);
         const nextIdx = (gs.idx + 1) % deck.length;
         gs.idx = nextIdx; gs.pair = deck[nextIdx]; gs.votes = {}; gs.phase = 'voting';
         this.broadcastState();
@@ -1095,10 +1189,18 @@ export class GameRoom {
       return;
     }
 
-    // --- KNOW ME BETTER (Couple & Bestie Quiz) ---
+    // --- KNOW ME BETTER (Couple & Bestie Quiz — Shuffled + Manual Switch!) ---
     if (this.game === 'knowme') {
       const gs = this.gameState;
-      if (msg.type === 'knowme_pick' && gs.phase === 'answering' && pid === gs.subjectId && msg.idx >= 0 && msg.idx < 4) {
+      if (msg.type === 'knowme_swap') {
+        const online = this.connectedPlayers();
+        const curI = online.findIndex((x) => x.id === gs.subjectId);
+        gs.subjectId = msg.targetId && this.players.has(msg.targetId)
+          ? msg.targetId
+          : online[(curI + 1) % Math.max(1, online.length)]?.id || this.hostId;
+        gs.phase = 'answering'; gs.secretChoice = null; gs.guesses = {};
+        this.broadcastState();
+      } else if (msg.type === 'knowme_pick' && gs.phase === 'answering' && pid === gs.subjectId && msg.idx >= 0 && msg.idx < 4) {
         gs.secretChoice = Number(msg.idx);
         gs.phase = 'guessing';
         this.broadcastState();
@@ -1122,9 +1224,99 @@ export class GameRoom {
         const online = this.connectedPlayers();
         const curI = online.findIndex((x) => x.id === gs.subjectId);
         const nextSubj = online[(curI + 1) % Math.max(1, online.length)]?.id || this.hostId;
-        const nextIdx = (gs.idx + 1) % KNOWME_PROMPTS.length;
-        const q = KNOWME_PROMPTS[nextIdx];
-        this.gameState = { ...gs, idx: nextIdx, phase: 'answering', subjectId: nextSubj, secretChoice: null, guesses: {}, q: q.q, opts: q.opts };
+        const deck = gs.deck || shuffle(KNOWME_PROMPTS);
+        const nextIdx = (gs.idx + 1) % deck.length;
+        const q = deck[nextIdx];
+        this.gameState = { ...gs, deck, idx: nextIdx, phase: 'answering', subjectId: nextSubj, secretChoice: null, guesses: {}, q: q.q, opts: q.opts };
+        this.broadcastState();
+      }
+      return;
+    }
+
+    // --- SYNC WAVELENGTH (Viral Couple & Bestie Spectrum Game) ---
+    if (this.game === 'wavelength') {
+      const gs = this.gameState;
+      if (msg.type === 'wl_clue' && gs.phase === 'clue' && pid === gs.clueGiverId) {
+        gs.clue = String(msg.clue || '').trim().slice(0, 40) || 'Somewhere there!';
+        gs.phase = 'guessing';
+        this.broadcastState();
+      } else if (msg.type === 'wl_guess' && gs.phase === 'guessing' && pid !== gs.clueGiverId) {
+        const val = Math.max(0, Math.min(100, Number(msg.val) || 50));
+        gs.guess = val;
+        const diff = Math.abs(val - gs.target);
+        const pts = diff <= 6 ? 100 : diff <= 14 ? 65 : diff <= 24 ? 35 : 0;
+        gs.lastScore = pts;
+        gs.phase = 'reveal';
+        if (pts > 0) {
+          p.score += pts;
+          const cg = this.players.get(gs.clueGiverId); if (cg) cg.score += Math.round(pts * 0.6);
+          if (pts === 100) this.addSystemMsg(`🎯 BULLSEYE! ${p.name} matched ${diff} away (+100)!`);
+        }
+        this.broadcastState();
+      } else if (msg.type === 'wl_next') {
+        const online = this.connectedPlayers();
+        const curI = online.findIndex((x) => x.id === gs.clueGiverId);
+        const nextGiver = online[(curI + 1) % Math.max(1, online.length)]?.id || this.hostId;
+        const spec = randFrom(WAVELENGTH_SPECTRUM);
+        this.gameState = {
+          phase: 'clue', clueGiverId: nextGiver, left: spec[0], right: spec[1],
+          target: 10 + Math.floor(Math.random() * 81), clue: '', guess: 50,
+          lastScore: 0, round: (gs.round || 1) + 1,
+        };
+        this.broadcastState();
+      }
+      return;
+    }
+
+    // --- AIR HOCKEY 1v1 (Live Touch Paddle & Puck Relay) ---
+    if (this.game === 'hockey') {
+      const gs = this.gameState;
+      if (!gs.p2 && pid !== gs.p1) { gs.p2 = pid; this.broadcastState(); }
+      if (msg.type === 'hk_paddle') {
+        this.broadcast({ type: 'hk_paddle', id: pid, x: Number(msg.x) || 180, y: Number(msg.y) || 260 });
+      } else if (msg.type === 'hk_puck' && pid === gs.p1) {
+        this.broadcast({ type: 'hk_puck', x: msg.x, y: msg.y, vx: msg.vx, vy: msg.vy });
+      } else if (msg.type === 'hk_goal' && pid === gs.p1 && !gs.winnerName) {
+        if (msg.scorer === 1) gs.score1 += 1; else gs.score2 += 1;
+        if (gs.score1 >= 5 || gs.score2 >= 5) {
+          const wid = gs.score1 >= 5 ? gs.p1 : gs.p2;
+          gs.winnerName = this.players.get(wid)?.name || 'Player';
+          const wp = this.players.get(wid); if (wp) { wp.score += 75; wp.wins += 1; }
+          this.addSystemMsg(`🏒 ${gs.winnerName} won Air Hockey (${gs.score1}-${gs.score2})!`);
+        }
+        this.broadcastState();
+      } else if (msg.type === 'hk_next') {
+        this.startGame('hockey');
+      }
+      return;
+    }
+
+    // --- TWO TRUTHS & A LIE ---
+    if (this.game === 'ttal') {
+      const gs = this.gameState;
+      if (msg.type === 'ttal_submit' && gs.phase === 'writing' && pid === gs.authorId) {
+        const list = (msg.statements || []).map((s) => String(s || '').trim().slice(0, 80));
+        const lieIdx = Number(msg.lieIdx);
+        if (list.length === 3 && list.every(Boolean) && lieIdx >= 0 && lieIdx < 3) {
+          gs.statements = list; gs.lieIdx = lieIdx; gs.phase = 'voting'; gs.votes = {};
+          this.broadcastState();
+        }
+      } else if (msg.type === 'ttal_vote' && gs.phase === 'voting' && pid !== gs.authorId && msg.idx >= 0 && msg.idx < 3) {
+        gs.votes[pid] = Number(msg.idx);
+        const needed = Math.max(1, this.connectedPlayers().length - 1);
+        if (Object.keys(gs.votes).length >= needed) {
+          gs.phase = 'reveal';
+          for (const [vid, v] of Object.entries(gs.votes)) {
+            if (v === gs.lieIdx) { const pl = this.players.get(vid); if (pl) pl.score += 40; }
+          }
+          this.addSystemMsg(`🤥 Lie revealed: #${gs.lieIdx + 1}!`);
+        }
+        this.broadcastState();
+      } else if (msg.type === 'ttal_next') {
+        const online = this.connectedPlayers();
+        const curI = online.findIndex((x) => x.id === gs.authorId);
+        const nextAuthor = online[(curI + 1) % Math.max(1, online.length)]?.id || this.hostId;
+        this.gameState = { phase: 'writing', authorId: nextAuthor, statements: [], lieIdx: -1, votes: {}, round: (gs.round || 1) + 1 };
         this.broadcastState();
       }
       return;

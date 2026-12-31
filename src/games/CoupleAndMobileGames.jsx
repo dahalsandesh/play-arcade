@@ -131,7 +131,7 @@ export function KnowMeGame({ room, pid, send }) {
         </div>
       </div>
 
-      <div className="flex items-center justify-between text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="font-semibold text-zinc-500">
           {gs.phase === 'answering'
             ? (isSubject ? 'Tap your honest answer!' : `Waiting for ${subjName} to lock in…`)
@@ -139,11 +139,18 @@ export function KnowMeGame({ room, pid, send }) {
               ? (isSubject ? 'Your answer is locked! Waiting for guesses…' : 'Pick what you think they chose!')
               : 'Answer revealed!'}
         </span>
-        {gs.phase === 'reveal' && (
-          <button type="button" onClick={() => send({ type: 'knowme_next' })} className="rounded-full bg-[#18181b] px-4 py-1.5 font-bold text-white">
-            Swap Turns →
-          </button>
-        )}
+        <div className="flex items-center gap-1.5">
+          {gs.phase === 'answering' && (
+            <button type="button" onClick={() => send({ type: 'knowme_swap' })} className="rounded-full border border-black/15 bg-white px-3 py-1.5 font-bold text-zinc-700 hover:bg-zinc-100">
+              Switch Person
+            </button>
+          )}
+          {gs.phase === 'reveal' && (
+            <button type="button" onClick={() => send({ type: 'knowme_next' })} className="rounded-full bg-[#18181b] px-4 py-1.5 font-bold text-white">
+              Swap Turns →
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

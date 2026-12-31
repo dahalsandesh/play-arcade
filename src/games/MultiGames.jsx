@@ -300,15 +300,37 @@ export function TriviaGame({ room, pid, send }) {
   const gs = room.gameState || {};
   const myAns = gs.answers?.[pid];
   const answeredCount = Object.keys(gs.answers || {}).length;
+  const [secsLeft, setSecsLeft] = useState(15);
+
+  useEffect(() => {
+    if (gs.phase !== 'question') return undefined;
+    const base = gs.askedAt || Date.now();
+    const id = setInterval(() => {
+      setSecsLeft(Math.max(0, Math.ceil((base + 15000 - Date.now()) / 1000)));
+    }, 250);
+    return () => clearInterval(id);
+  }, [gs.phase, gs.askedAt, gs.qNum]);
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl bg-[#18181b] p-5 text-white">
+      <div className="space-y-2 rounded-2xl bg-[#18181b] p-5 text-white">
         <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-indigo-300">
           <span>Question {gs.qNum} / {gs.totalQ}</span>
-          <span>{answeredCount} answered</span>
+          <div className="flex items-center gap-2">
+            <span>{answeredCount} answered</span>
+            {gs.phase === 'question' && (
+              <span className={`font-mono-num rounded-full px-2 py-0.5 text-[10px] font-black ${secsLeft <= 5 ? 'bg-rose-600 text-white' : 'bg-white/15 text-amber-300'}`}>
+                {secsLeft}s
+              </span>
+            )}
+          </div>
         </div>
-        <h2 className="font-display mt-2 text-2xl font-bold leading-snug sm:text-3xl">{gs.q}</h2>
+        {gs.phase === 'question' && (
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15">
+            <div className={`h-full rounded-full transition-all duration-200 ${secsLeft <= 5 ? 'bg-rose-500' : 'bg-indigo-400'}`} style={{ width: `${Math.min(100, (secsLeft / 15) * 100)}%` }} />
+          </div>
+        )}
+        <h2 className="font-display pt-1 text-2xl font-bold leading-snug sm:text-3xl">{gs.q}</h2>
       </div>
 
       <div className="grid gap-2.5 sm:grid-cols-2">
