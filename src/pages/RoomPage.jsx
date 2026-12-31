@@ -301,24 +301,58 @@ export default function RoomPage() {
                 )}
               </div>
 
-              <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3">
-                {visibleGames.map((g) => (
-                  <button
-                    key={g.id}
-                    type="button"
-                    disabled={!isHost}
-                    onClick={() => send({ type: 'select_game', game: g.id })}
-                    className="group block min-w-0 text-left disabled:opacity-60"
-                  >
-                    <div className="relative aspect-square overflow-hidden rounded-2xl border border-black/10 bg-[#0f1714] shadow-sm transition group-hover:-translate-y-0.5 group-hover:ring-2 group-hover:ring-orange-400">
-                      <img src={g.img} alt={g.title} loading="lazy" className="h-full w-full object-cover" />
-                      <span className="font-mono-num absolute right-1.5 top-1.5 rounded-md bg-black/75 px-1.5 py-0.5 text-[9px] font-bold text-orange-300 backdrop-blur-sm">
-                        {g.tag}
-                      </span>
+              <div className="space-y-4">
+                <div>
+                  <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                    Party Games ({visibleGames.filter((g) => g.max > 2).length})
+                  </div>
+                  <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3">
+                    {visibleGames.filter((g) => g.max > 2).map((g) => (
+                      <button
+                        key={g.id}
+                        type="button"
+                        disabled={!isHost}
+                        onClick={() => send({ type: 'select_game', game: g.id })}
+                        className="group block min-w-0 text-left disabled:opacity-60"
+                      >
+                        <div className="relative aspect-square overflow-hidden rounded-2xl border border-black/10 bg-[#0f1714] shadow-sm transition group-hover:-translate-y-0.5 group-hover:ring-2 group-hover:ring-orange-400">
+                          <img src={g.img} alt={g.title} loading="lazy" className="h-full w-full object-cover" />
+                          <span className="font-mono-num absolute right-1.5 top-1.5 rounded-md bg-black/75 px-1.5 py-0.5 text-[9px] font-bold text-orange-300 backdrop-blur-sm">
+                            {g.tag}
+                          </span>
+                        </div>
+                        <div className="mt-1 truncate text-center text-[11px] font-bold text-[#18181b] sm:text-xs">{g.title}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {visibleGames.some((g) => g.max === 2) && (
+                  <div>
+                    <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                      1v1 Duels ({visibleGames.filter((g) => g.max === 2).length})
                     </div>
-                    <div className="mt-1 truncate text-center text-[11px] font-bold text-[#18181b] sm:text-xs">{g.title}</div>
-                  </button>
-                ))}
+                    <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3">
+                      {visibleGames.filter((g) => g.max === 2).map((g) => (
+                        <button
+                          key={g.id}
+                          type="button"
+                          disabled={!isHost}
+                          onClick={() => send({ type: 'select_game', game: g.id })}
+                          className="group block min-w-0 text-left disabled:opacity-60"
+                        >
+                          <div className="relative aspect-square overflow-hidden rounded-2xl border border-black/10 bg-[#0f1714] shadow-sm transition group-hover:-translate-y-0.5 group-hover:ring-2 group-hover:ring-emerald-400">
+                            <img src={g.img} alt={g.title} loading="lazy" className="h-full w-full object-cover" />
+                            <span className="font-mono-num absolute right-1.5 top-1.5 rounded-md bg-black/75 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300 backdrop-blur-sm">
+                              {g.tag}
+                            </span>
+                          </div>
+                          <div className="mt-1 truncate text-center text-[11px] font-bold text-[#18181b] sm:text-xs">{g.title}</div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
               {onlineCount === 1 && (
                 <div className="rounded-xl bg-amber-50 px-4 py-2.5 text-xs text-amber-900">

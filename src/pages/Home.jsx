@@ -27,25 +27,25 @@ const SOLO_GAMES = [
 ];
 
 const MULTI_GAMES = [
-  { id: 'rash', title: 'Nitro Rash', img: '/games/mp-rash.svg', tag: '20P' },
-  { id: 'typing', title: 'Typing Race', img: '/games/mp-typing.svg', tag: 'Desktop', desktopOnly: true },
-  { id: 'arena', title: 'Arena Blaster', img: '/games/mp-arena.svg', tag: '20P' },
-  { id: 'rush', title: 'Nitro Dash', img: '/games/mp-rush.svg', tag: '30P' },
-  { id: 'tug', title: 'Tug-of-War', img: '/games/mp-tug.svg', tag: 'Teams' },
-  { id: 'impostor', title: 'Impostor', img: '/games/mp-impostor.svg', tag: '3+' },
-  { id: 'bomb', title: 'Bomb Pass', img: '/games/mp-bomb.svg', tag: '20P' },
-  { id: 'buzzer', title: 'Buzzer Blitz', img: '/games/mp-buzzer.svg', tag: '30P' },
-  { id: 'draw', title: 'Draw & Guess', img: '/games/mp-draw.svg', tag: '20P' },
-  { id: 'trivia', title: 'Trivia Sprint', img: '/games/mp-trivia.svg', tag: '30P' },
-  { id: 'reaction', title: 'Reaction Duel', img: '/games/mp-reaction.svg', tag: '30P' },
-  { id: 'rps', title: 'RPS Showdown', img: '/games/mp-rps.svg', tag: '30P' },
-  { id: 'emoji', title: 'Emoji Code', img: '/games/mp-emoji.svg', tag: '30P' },
-  { id: 'highlow', title: 'Higher/Lower', img: '/games/mp-highlow.svg', tag: '30P' },
-  { id: 'stroop', title: 'Color Trap', img: '/games/mp-stroop.svg', tag: '30P' },
-  { id: 'targets', title: 'Target Blitz', img: '/games/mp-targets.svg', tag: '30P' },
-  { id: 'mduel', title: 'Memory Duel', img: '/games/mp-mduel.svg', tag: '30P' },
-  { id: 'bagchal', title: 'Bagchal 1v1', img: '/games/bagchal.webp', tag: '2P' },
-  { id: 'ttt', title: 'Tic-Tac-Toe', img: '/games/tic-tac-toe.svg', tag: '2P' },
+  { id: 'rash', title: 'Nitro Rash 3D', img: '/games/mp-rash.svg', tag: '20P', group: 'party' },
+  { id: 'typing', title: 'Typing Race', img: '/games/mp-typing.svg', tag: 'Desktop', desktopOnly: true, group: 'party' },
+  { id: 'arena', title: 'Arena Blaster', img: '/games/mp-arena.svg', tag: '20P', group: 'party' },
+  { id: 'rush', title: 'Nitro Dash', img: '/games/mp-rush.svg', tag: '30P', group: 'party' },
+  { id: 'tug', title: 'Tug-of-War', img: '/games/mp-tug.svg', tag: 'Teams', group: 'party' },
+  { id: 'impostor', title: 'Impostor', img: '/games/mp-impostor.svg', tag: '3+', group: 'party' },
+  { id: 'bomb', title: 'Bomb Pass', img: '/games/mp-bomb.svg', tag: '20P', group: 'party' },
+  { id: 'buzzer', title: 'Buzzer Blitz', img: '/games/mp-buzzer.svg', tag: '30P', group: 'party' },
+  { id: 'draw', title: 'Draw & Guess', img: '/games/mp-draw.svg', tag: '20P', group: 'party' },
+  { id: 'trivia', title: 'Trivia Sprint', img: '/games/mp-trivia.svg', tag: '30P', group: 'party' },
+  { id: 'reaction', title: 'Reaction Duel', img: '/games/mp-reaction.svg', tag: '30P', group: 'party' },
+  { id: 'rps', title: 'RPS Showdown', img: '/games/mp-rps.svg', tag: '30P', group: 'party' },
+  { id: 'emoji', title: 'Emoji Code', img: '/games/mp-emoji.svg', tag: '30P', group: 'party' },
+  { id: 'highlow', title: 'Higher/Lower', img: '/games/mp-highlow.svg', tag: '30P', group: 'party' },
+  { id: 'stroop', title: 'Color Trap', img: '/games/mp-stroop.svg', tag: '30P', group: 'party' },
+  { id: 'targets', title: 'Target Blitz', img: '/games/mp-targets.svg', tag: '30P', group: 'party' },
+  { id: 'mduel', title: 'Memory Duel', img: '/games/mp-mduel.svg', tag: '30P', group: 'party' },
+  { id: 'bagchal', title: 'Bagchal 1v1', img: '/games/bagchal.webp', tag: '2P', group: 'duel' },
+  { id: 'ttt', title: 'Tic-Tac-Toe', img: '/games/tic-tac-toe.svg', tag: '2P', group: 'duel' },
 ];
 
 const CATEGORIES = [
@@ -53,7 +53,8 @@ const CATEGORIES = [
   ['retro', 'Retro'],
   ['strategy', 'Board'],
   ['puzzle', 'Puzzle'],
-  ['multi', 'Party'],
+  ['duel', '2P Duels'],
+  ['multi', 'Party (3–30P)'],
 ];
 
 function SoloCube({ game }) {
@@ -163,6 +164,8 @@ export default function Home() {
   const visibleMulti = isTouchMobile && !showDesktopGames
     ? MULTI_GAMES.filter((g) => !g.desktopOnly)
     : MULTI_GAMES;
+  const duelGames = visibleMulti.filter((g) => g.group === 'duel');
+  const partyGames = visibleMulti.filter((g) => g.group === 'party');
   const hiddenMultiCount = MULTI_GAMES.length - visibleMulti.length;
 
   const retroGames = SOLO_GAMES.filter((g) => g.cat === 'retro');
@@ -234,10 +237,34 @@ export default function Home() {
         </Section>
       )}
 
+      {(activeCat === 'all' || activeCat === 'duel') && (
+        <Section
+          title="2P Online Duels"
+          count={duelGames.length}
+          open={activeCat === 'duel' || openSections.multi}
+          onToggle={() => toggleSection('multi')}
+          right={
+            <button
+              type="button"
+              onClick={() => setRoomModalOpen(true)}
+              className="text-xs font-bold text-orange-600 hover:underline"
+            >
+              + 1v1 Room
+            </button>
+          }
+        >
+          <div className={gridCls}>
+            {duelGames.map((g) => (
+              <MultiCube key={g.id} game={g} onLaunch={() => setRoomModalOpen(true)} />
+            ))}
+          </div>
+        </Section>
+      )}
+
       {(activeCat === 'all' || activeCat === 'multi') && (
         <Section
-          title="Party Rooms"
-          count={visibleMulti.length}
+          title="Party Rooms (3–30P)"
+          count={partyGames.length}
           open={activeCat === 'multi' || openSections.multi}
           onToggle={() => toggleSection('multi')}
           right={
@@ -262,7 +289,7 @@ export default function Home() {
           }
         >
           <div className={gridCls}>
-            {visibleMulti.map((g) => (
+            {partyGames.map((g) => (
               <MultiCube key={g.id} game={g} onLaunch={() => setRoomModalOpen(true)} />
             ))}
           </div>

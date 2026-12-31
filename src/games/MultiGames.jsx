@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Eraser, Trophy } from 'lucide-react';
+import { Eraser, SkipForward, Trash2, Trophy, Undo2 } from 'lucide-react';
 import { sfx } from '../lib/sfx.js';
 
 export function DrawGame({ room, pid, secretWord, send, strokesRef }) {
@@ -126,22 +126,36 @@ export function DrawGame({ room, pid, secretWord, send, strokesRef }) {
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#18181b] px-4 py-3 text-white">
-        <div className="text-sm font-bold">
-          {gs.phase === 'reveal'
-            ? `Word was: ${gs.lastWord}`
-            : isDrawer
-              ? <>Draw: <span className="text-orange-400">{secretWord || '…'}</span></>
-              : <>Guess {drawerName}’s drawing: <span className="font-mono-num tracking-widest text-amber-300">{gs.wordHint}</span> ({gs.wordLen})</>}
+      <div className="space-y-1.5 rounded-2xl bg-[#18181b] px-4 py-3 text-white">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-sm font-bold">
+            {gs.phase === 'reveal'
+              ? `Word was: ${gs.lastWord}`
+              : isDrawer
+                ? <>Draw: <span className="text-orange-400">{secretWord || '…'}</span></>
+                : <>Guess {drawerName}’s drawing: <span className="font-mono-num tracking-widest text-amber-300">{gs.wordHint}</span> ({gs.wordLen})</>}
+          </div>
+          <div className="flex items-center gap-2">
+            {gs.phase === 'drawing' && (
+              <span className={`font-mono-num rounded-full px-2.5 py-0.5 text-xs font-bold ${secsLeft <= 15 ? 'bg-rose-600 text-white' : 'bg-white/10 text-zinc-100'}`}>
+                {secsLeft}s
+              </span>
+            )}
+            {gs.phase === 'reveal' && (
+              <button type="button" onClick={() => send({ type: 'draw_next' })} className="rounded-full bg-orange-500 px-3 py-1 text-xs font-bold text-white">
+                Next Turn
+              </button>
+            )}
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          {gs.phase === 'drawing' && <span className="font-mono-num rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-bold">{secsLeft}s</span>}
-          {gs.phase === 'reveal' && (
-            <button type="button" onClick={() => send({ type: 'draw_next' })} className="rounded-full bg-orange-500 px-3 py-1 text-xs font-bold text-white">
-              Next Turn
-            </button>
-          )}
-        </div>
+        {gs.phase === 'drawing' && (
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15">
+            <div
+              className={`h-full rounded-full transition-all duration-300 ${secsLeft <= 15 ? 'bg-rose-500' : 'bg-amber-400'}`}
+              style={{ width: `${Math.min(100, (secsLeft / 65) * 100)}%` }}
+            />
+          </div>
+        )}
       </div>
 
       <canvas
@@ -160,16 +174,26 @@ export function DrawGame({ room, pid, secretWord, send, strokesRef }) {
 
       {isDrawer && gs.phase === 'drawing' ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/10 bg-white p-2.5">
-          <div className="flex items-center gap-1.5">
-            {['#18181b', '#ef4444', '#f97316', '#eab308', '#10b981', '#3b82f6', '#8b5cf6'].map((c) => (
-              <button key={c} type="button" onClick={() => setColor(c)} className={`h-6 w-6 rounded-full ${color === c ? 'ring-2 ring-black ring-offset-2' : ''}`} style={{ backgroundColor: c }} />
+          <div className="flex flex-wrap items-center gap-1.5">
+            {['#18181b', '#6b7280', '#991b1b', '#ef4444', '#f97316', '#eab308', '#22c55e', '#15803d', '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899', '#92400e'].map((c) => (
+              <button key={c} type="button" onClick={() => setColor(c)} className={`h-6 w-6 rounded-full border border-black/15 transition ${color === c ? 'scale-110 ring-2 ring-black ring-offset-2' : ''}`} style={{ backgroundColor: c }} aria-label={`Color ${c}`} />
             ))}
+            <button
+              type="button"
+              onClick={() => setColor('#ffffff')}
+              className={`inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[10px] font-bold ${color === '#ffffff' ? 'border-black bg-zinc-200' : 'border-black/15 bg-white text-zinc-600'}`}
+              title="Eraser"
+            >
+              <Eraser size={11} />
+            </button>
           </div>
-          <div className="flex items-center gap-2">
-            {[3, 6, 12].map((s) => (
-              <button key={s} type="button" onClick={() => setSize(s)} className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${size === s ? 'bg-[#18181b] text-white' : 'bg-zinc-100'}`}>{s === 3 ? 'S' : s === 6 ? 'M' : 'L'}</button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[[2, 'XS'], [5, 'S'], [10, 'M'], [18, 'L']].map(([s, label]) => (
+              <button key={s} type="button" onClick={() => setSize(s)} className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${size === s ? 'bg-[#18181b] text-white' : 'bg-zinc-100 text-zinc-700'}`}>{label}</button>
             ))}
-            <button type="button" onClick={() => send({ type: 'draw_clear' })} className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-700"><Eraser size={12} /> Clear</button>
+            <button type="button" onClick={() => send({ type: 'draw_undo' })} className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2.5 py-1 text-[11px] font-bold text-zinc-700 hover:bg-zinc-200"><Undo2 size={12} /> Undo</button>
+            <button type="button" onClick={() => send({ type: 'draw_skip' })} className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100"><SkipForward size={12} /> Skip</button>
+            <button type="button" onClick={() => send({ type: 'draw_clear' })} className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100"><Trash2 size={12} /> Clear</button>
           </div>
         </div>
       ) : gs.phase === 'drawing' && !alreadyGuessed ? (

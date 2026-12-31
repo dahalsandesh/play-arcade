@@ -464,6 +464,7 @@ export class GameRoom {
           hp: 100,
           kos: 0,
           stunUntil: 0,
+          weapon: null, // 'chain' | 'bat' | 'crowbar'
           attack: null, // 'punch' | 'kick'
           attackUntil: 0,
           color: ARENA_COLORS[i % ARENA_COLORS.length],
@@ -787,13 +788,23 @@ export class GameRoom {
       const gs = this.gameState;
       if (!gs.racers[pid]) {
         gs.racers[pid] = {
-          dist: 0, lane: 0, speed: 0, hp: 100, kos: 0,
+          dist: 0, lane: 0, speed: 0, hp: 100, kos: 0, weapon: null,
           stunUntil: 0, attack: null, attackUntil: 0,
           color: randFrom(ARENA_COLORS),
         };
       }
       const me = gs.racers[pid];
-      if (msg.type === 'rash_sync') {
+      if (msg.type === 'rash_pickup' && ['chain', 'bat', 'crowbar'].includes(msg.weapon)) {
+        me.weapon = msg.weapon;
+        gs.lastEvent = `🔧 ${p.name} grabbed a ${msg.weapon.toUpperCase()}!`;
+        this.addSystemMsg(gs.lastEvent);
+        this.broadcast({
+          type: 'rash_pos',
+          id: pid, dist: me.dist, lane: me.lane, speed: me.speed,
+          hp: me.hp, kos: me.kos, weapon: me.weapon, stunUntil: me.stunUntil, attack: null, color: me.color,
+        });
+        this.broadcastState();
+      } else if (msg.type === 'rash_sync') {
         me.dist = Math.max(0, Math.min(gs.trackLen + 200, Number(msg.dist) || me.dist));
         me.lane = Math.max(-0.95, Math.min(0.95, Number(msg.lane) || 0));
         me.speed = Math.max(0, Math.min(260, Number(msg.speed) || 0));
@@ -818,6 +829,7 @@ export class GameRoom {
             speed: me.speed,
             hp: me.hp,
             kos: me.kos,
+            weapon: me.weapon || null,
             stunUntil: me.stunUntil,
             attack: me.attackUntil > Date.now() ? me.attack : null,
             color: me.color,
@@ -827,11 +839,13 @@ export class GameRoom {
         if (Date.now() < me.stunUntil) return;
         const kind = msg.kind === 'kick' ? 'kick' : 'punch';
         const dir = msg.dir === 'left' ? -1 : 1; // -1 left, +1 right
+        const w = me.weapon || null;
         me.attack = `${kind}_${dir < 0 ? 'l' : 'r'}`;
         me.attackUntil = Date.now() + 340;
-        const reachDist = kind === 'kick' ? 14 : 11;
-        const reachLane = kind === 'kick' ? 0.65 : 0.48;
-        const dmg = kind === 'kick' ? 35 : 22;
+        const reachBonus = w === 'chain' ? 5 : w === 'bat' ? 4 : w === 'crowbar' ? 3 : 0;
+        const reachDist = (kind === 'kick' ? 14 : 11) + reachBonus;
+        const reachLane = (kind === 'kick' ? 0.65 : 0.48) + (w ? 0.14 : 0);
+        const dmg = w === 'crowbar' ? 40 : w === 'chain' ? 38 : w === 'bat' ? 34 : (kind === 'kick' ? 35 : 22);
 
         let hitSomeone = false;
         for (const [tid, other] of Object.entries(gs.racers)) {
@@ -841,24 +855,41 @@ export class GameRoom {
           if (dDist <= reachDist && Math.abs(dLane) <= reachLane && (dLane * dir >= -0.18)) {
             hitSomeone = true;
             other.hp = Math.max(0, other.hp - dmg);
-            other.lane = Math.max(-0.95, Math.min(0.95, other.lane + dir * (kind === 'kick' ? 0.42 : 0.22)));
-            other.speed = Math.max(0, other.speed - (kind === 'kick' ? 45 : 24));
+            other.lane = Math.max(-0.95, Math.min(0.95, other.lane + dir * (kind === 'kick' ? 0.42 : 0.24)));
+            other.speed = Math.max(0, other.speed - (kind === 'kick' ? 48 : 26));
             const targetName = this.players.get(tid)?.name || 'rival';
+            let snatched = null;
+            // OG Road Rash: snatch rival's weapon if you don't hold one!
+            if (other.weapon && !me.weapon) {
+              snatched = other.weapon;
+              me.weapon = snatched;
+              other.weapon = null;
+            }
             if (other.hp <= 0) {
               other.stunUntil = Date.now() + 2100;
               other.hp = 100;
+              other.weapon = null; // drop weapon on KO
               me.kos += 1;
               p.score += 45;
-              gs.lastEvent = `💥 ${p.name} KO'd ${targetName}!`;
+              gs.lastEvent = snatched
+                ? `💥 ${p.name} KO'd ${targetName} & snatched ${snatched.toUpperCase()}!`
+                : `💥 ${p.name} KO'd ${targetName}!`;
+              this.addSystemMsg(gs.lastEvent);
+            } else if (snatched) {
+              gs.lastEvent = `🧲 ${p.name} snatched ${targetName}'s ${snatched.toUpperCase()}!`;
               this.addSystemMsg(gs.lastEvent);
             } else {
-              gs.lastEvent = `${kind === 'kick' ? '🦵' : '👊'} ${p.name} hit ${targetName}!`;
+              gs.lastEvent = w
+                ? `⚡ ${p.name} whacked ${targetName} with ${w.toUpperCase()}!`
+                : `${kind === 'kick' ? '🦵' : '👊'} ${p.name} hit ${targetName}!`;
             }
             this.broadcast({
               type: 'rash_hit',
               attacker: pid,
               target: tid,
               kind,
+              weapon: w,
+              snatched,
               dir,
               hp: other.hp,
               stunUntil: other.stunUntil,
@@ -876,6 +907,7 @@ export class GameRoom {
           speed: me.speed,
           hp: me.hp,
           kos: me.kos,
+          weapon: me.weapon || null,
           stunUntil: me.stunUntil,
           attack: me.attack,
           color: me.color,
@@ -889,7 +921,7 @@ export class GameRoom {
         this.broadcast({
           type: 'rash_pos',
           id: pid, dist: me.dist, lane: me.lane, speed: me.speed,
-          hp: me.hp, kos: me.kos, stunUntil: me.stunUntil, attack: null, color: me.color,
+          hp: me.hp, kos: me.kos, weapon: me.weapon || null, stunUntil: me.stunUntil, attack: null, color: me.color,
         });
       } else if (msg.type === 'rash_next') {
         this.startGame('rash');
@@ -1106,9 +1138,20 @@ export class GameRoom {
           if (this.gameState.strokes.length > 250) this.gameState.strokes.shift();
           this.broadcast({ type: 'draw_stroke', stroke: st });
         }
+      } else if (msg.type === 'draw_undo' && pid === this.gameState.drawerId && this.gameState.phase === 'drawing') {
+        if (this.gameState.strokes.length) {
+          this.gameState.strokes.pop();
+          this.broadcastState();
+        }
       } else if (msg.type === 'draw_clear' && pid === this.gameState.drawerId) {
         this.gameState.strokes = [];
         this.broadcast({ type: 'draw_clear' });
+      } else if (msg.type === 'draw_skip' && (pid === this.gameState.drawerId || pid === this.hostId) && this.gameState.phase === 'drawing') {
+        this.gameState.word = randFrom(DRAW_WORDS.filter((w) => w !== this.gameState.word));
+        this.gameState.strokes = [];
+        this.gameState.endsAt = Date.now() + 65000;
+        this.addSystemMsg(`${p.name} skipped to a fresh word!`);
+        this.broadcastState();
       } else if (msg.type === 'draw_next') {
         const online = this.connectedPlayers();
         if (!online.length) return;

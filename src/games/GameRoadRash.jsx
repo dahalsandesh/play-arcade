@@ -34,6 +34,39 @@ function getTrafficDef(idx, seed) {
   return { id: idx, lane, baseDist, speed, color, isTruck };
 }
 
+// Deterministic roadside weapon pickup generator (OG Road Rash CHAIN / BAT / CROWBAR!)
+const WEAPONS = ['chain', 'bat', 'crowbar'];
+const WEAPON_META = {
+  chain: { label: 'CHAIN', icon: '⛓', color: 0xfacc15 },
+  bat: { label: 'BAT', icon: '🏏', color: 0xd97706 },
+  crowbar: { label: 'BAR', icon: '🔧', color: 0xef4444 },
+};
+function getPickupDef(idx, seed) {
+  const h = Math.abs(Math.sin(idx * 91.17 + seed * 13.37) * 29481.7) % 1;
+  const lane = [-0.55, 0, 0.55][Math.floor(h * 3)];
+  const dist = 140 + idx * 340;
+  const weapon = WEAPONS[idx % WEAPONS.length];
+  return { id: idx, dist, lane, weapon };
+}
+function buildPickupMesh(weapon) {
+  const g = new THREE.Group();
+  const meta = WEAPON_META[weapon] || WEAPON_META.chain;
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(0.9, 0.12, 8, 20),
+    new THREE.MeshBasicMaterial({ color: meta.color })
+  );
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.2;
+  const box = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.65, 0),
+    new THREE.MeshStandardMaterial({ color: meta.color, emissive: meta.color, emissiveIntensity: 0.45, metalness: 0.5, roughness: 0.25 })
+  );
+  box.position.y = 1.25;
+  g.add(ring, box);
+  g.userData = { box, ring };
+  return g;
+}
+
 function createAsphaltTexture() {
   const cv = document.createElement('canvas');
   cv.width = 512;
@@ -304,7 +337,14 @@ function buildBikeGroup(colorHex = '#ef4444', isMe = false, label = '') {
   const armRMesh = new THREE.Mesh(armGeo, jacketMat);
   const fistR = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x000000 }));
   fistR.position.set(0, 0, -0.72);
-  armR.add(armRMesh, fistR);
+  // 3D Weapon Mesh mounted to right hand (visible when holding CHAIN / BAT / CROWBAR!)
+  const weaponMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.12, 0.12, 1.35),
+    new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x451a03, metalness: 0.7, roughness: 0.2 })
+  );
+  weaponMesh.position.set(0, 0, -1.35);
+  weaponMesh.visible = false;
+  armR.add(armRMesh, fistR, weaponMesh);
   rider.add(armL, armR);
 
   // Articulated Left & Right Legs (extend out straight on Kick!)
@@ -342,6 +382,7 @@ function buildBikeGroup(colorHex = '#ef4444', isMe = false, label = '') {
     legR,
     fistL,
     fistR,
+    weaponMesh,
     flameL,
     flameR,
     flameMat,
@@ -461,12 +502,14 @@ export default function GameRoadRash({ room, pid, send }) {
     hp: 100,
     nitro: 100,
     kos: 0,
+    weapon: null,
     stunUntil: 0,
     attack: null,
     attackUntil: 0,
     steerVisual: 0,
     crashSpin: 0,
   });
+  const claimedPickupsRef = useRef(new Set());
   const rivalsRef = useRef({});
   const aiRef = useRef([]);
   const keysRef = useRef({});
@@ -479,7 +522,7 @@ export default function GameRoadRash({ room, pid, send }) {
   const phaseRef = useRef(gs.phase || 'racing');
   phaseRef.current = gs.phase || 'racing';
 
-  const [hud, setHud] = useState({ speed: 0, dist: 0, hp: 100, nitro: 100, rank: 1, total: 1, kos: 0, rearL: false, rearR: false });
+  const [hud, setHud] = useState({ speed: 0, dist: 0, hp: 100, nitro: 100, rank: 1, total: 1, kos: 0, weapon: null, rearL: false, rearR: false });
   const [banner, setBanner] = useState('');
   const bannerTimerRef = useRef(null);
 
@@ -492,14 +535,16 @@ export default function GameRoadRash({ room, pid, send }) {
   // Reset on new race
   useEffect(() => {
     myRef.current = {
-      dist: 0, lane: 0, speed: 0, hp: 100, nitro: 100, kos: 0,
+      dist: 0, lane: 0, speed: 0, hp: 100, nitro: 100, kos: 0, weapon: null,
       stunUntil: 0, attack: null, attackUntil: 0, steerVisual: 0, crashSpin: 0,
     };
+    claimedPickupsRef.current = new Set();
     rivalsRef.current = {};
-    aiRef.current = INITIAL_AI.map((a) => ({
+    aiRef.current = INITIAL_AI.map((a, idx) => ({
       ...a,
       dist: a.baseDist,
       hp: 100,
+      weapon: idx === 1 ? 'chain' : idx === 2 ? 'bat' : null, // AI rivals carry weapons you can snatch!
       stunUntil: 0,
       attack: null,
       attackUntil: 0,
@@ -516,6 +561,7 @@ export default function GameRoadRash({ room, pid, send }) {
         if (m.stunUntil > myRef.current.stunUntil) myRef.current.stunUntil = m.stunUntil;
         myRef.current.hp = m.hp;
         myRef.current.kos = m.kos;
+        myRef.current.weapon = m.weapon ?? myRef.current.weapon;
         return;
       }
       rivalsRef.current[m.id] = { ...(rivalsRef.current[m.id] || {}), ...m };
@@ -529,9 +575,11 @@ export default function GameRoadRash({ room, pid, send }) {
         myRef.current.lane = m.lane;
         myRef.current.stunUntil = m.stunUntil;
         myRef.current.speed = Math.max(0, myRef.current.speed - 52);
+        if (m.snatched) myRef.current.weapon = null;
         sfx.crash();
         showBanner(m.lastEvent || '💥 You got hit!');
       } else if (m.attacker === pid) {
+        if (m.snatched) myRef.current.weapon = m.snatched;
         if (m.kind === 'kick') sfx.kick(); else sfx.punch();
         showBanner(m.lastEvent || 'Direct hit!');
       }
@@ -603,11 +651,13 @@ export default function GameRoadRash({ room, pid, send }) {
     if (kind === 'kick') sfx.kick(); else sfx.punch();
     send({ type: 'rash_attack', kind, dir: bestDir });
 
-    // Local hit resolution for AI pack riders (instant juicy feedback!)
+    // Local hit resolution for AI pack riders (instant juicy feedback + WEAPON SNATCHING!)
     const dirNum = bestDir === 'left' ? -1 : 1;
-    const reachD = kind === 'kick' ? 14 : 11;
-    const reachL = kind === 'kick' ? 0.65 : 0.48;
-    const dmg = kind === 'kick' ? 36 : 24;
+    const w = me.weapon;
+    const reachBonus = w === 'chain' ? 5 : w === 'bat' ? 4 : w === 'crowbar' ? 3 : 0;
+    const reachD = (kind === 'kick' ? 14 : 11) + reachBonus;
+    const reachL = (kind === 'kick' ? 0.65 : 0.48) + (w ? 0.14 : 0);
+    const dmg = w === 'crowbar' ? 40 : w === 'chain' ? 38 : w === 'bat' ? 34 : (kind === 'kick' ? 36 : 24);
     for (const a of aiRef.current) {
       if (Date.now() < a.stunUntil) continue;
       const dDist = Math.abs(a.dist - me.dist);
@@ -616,15 +666,25 @@ export default function GameRoadRash({ room, pid, send }) {
         a.hp = Math.max(0, a.hp - dmg);
         a.lane = Math.max(-0.92, Math.min(0.92, a.lane + dirNum * (kind === 'kick' ? 0.45 : 0.25)));
         a.speed = Math.max(85, a.speed - 28);
-        shakeRef.current = 0.32;
-        hitStopRef.current = 0.035;
+        shakeRef.current = 0.34;
+        hitStopRef.current = 0.04;
+        let snatched = null;
+        if (a.weapon && !me.weapon) {
+          snatched = a.weapon;
+          me.weapon = snatched;
+          a.weapon = null;
+          send({ type: 'rash_pickup', weapon: snatched });
+        }
         if (a.hp <= 0) {
           a.stunUntil = Date.now() + 2600;
           a.hp = 100;
+          a.weapon = null;
           me.kos += 1;
-          showBanner(`💥 KO'd ${a.name}!`);
+          showBanner(snatched ? `💥 KO'd ${a.name} & snatched ${snatched.toUpperCase()}!` : `💥 KO'd ${a.name}!`);
+        } else if (snatched) {
+          showBanner(`🧲 Snatched ${a.name}'s ${snatched.toUpperCase()}!`);
         } else {
-          showBanner(`${kind === 'kick' ? '🦵' : '👊'} Hit ${a.name}!`);
+          showBanner(w ? `⚡ Whacked ${a.name} w/ ${w.toUpperCase()}!` : `${kind === 'kick' ? '🦵' : '👊'} Hit ${a.name}!`);
         }
         break;
       }
@@ -768,6 +828,7 @@ export default function GameRoadRash({ room, pid, send }) {
     // Rival & AI bike mesh maps
     const rivalMeshes = new Map();
     const trafficMeshes = new Map();
+    const pickupMeshes = new Map();
 
     // Hit spark burst pool
     const sparkGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
@@ -789,11 +850,17 @@ export default function GameRoadRash({ room, pid, send }) {
       });
     };
 
-    // Helper: animate articulated bike limbs & nitro flames
-    const animateBike = (mesh, speed, lean, attack, nitroActive, stunned, dt) => {
+    // Helper: animate articulated bike limbs, 3D weapon & nitro flames
+    const animateBike = (mesh, speed, lean, attack, weapon, nitroActive, stunned, dt) => {
       const u = mesh.userData;
       u.rearWheel.rotation.x -= (speed / 28) * dt * 8;
       u.frontWheel.rotation.x -= (speed / 28) * dt * 8;
+      if (u.weaponMesh) {
+        u.weaponMesh.visible = Boolean(weapon);
+        if (weapon) {
+          u.weaponMesh.material.color.setHex(WEAPON_META[weapon]?.color || 0xfacc15);
+        }
+      }
       if (stunned) {
         u.tilt.rotation.z = Math.sin(performance.now() * 0.028) * 0.72;
         u.tilt.position.y = Math.abs(Math.sin(performance.now() * 0.02)) * 0.55;
@@ -958,7 +1025,39 @@ export default function GameRoadRash({ room, pid, send }) {
       // Update Player Bike
       myBike.position.set(worldX, worldY, 0);
       const myAttackNow = Date.now() < me.attackUntil ? me.attack : null;
-      animateBike(myBike, me.speed, -me.steerVisual * 0.42, myAttackNow, me.speed > 195, stunned, dt);
+      animateBike(myBike, me.speed, -me.steerVisual * 0.42, myAttackNow, me.weapon, me.speed > 195, stunned, dt);
+
+      // --- Glowing 3D Roadside Weapon Pickups (CHAIN / BAT / CROWBAR) ---
+      const activePickups = new Set();
+      for (let i = 0; i < 12; i++) {
+        const pd = getPickupDef(i, seed);
+        if (claimedPickupsRef.current.has(i)) continue;
+        const relZ = -(pd.dist - me.dist);
+        if (relZ < -220 || relZ > 16) continue;
+        activePickups.add(i);
+        let pm = pickupMeshes.get(i);
+        if (!pm) {
+          pm = buildPickupMesh(pd.weapon);
+          scene.add(pm);
+          pickupMeshes.set(i, pm);
+        }
+        pm.position.set(roadCurveX(pd.dist, seed) + pd.lane * LANE_SCALE, roadHillY(pd.dist, seed), relZ);
+        pm.userData.box.rotation.y += dt * 3.2;
+        pm.userData.box.position.y = 1.25 + Math.sin(now * 0.006 + i) * 0.25;
+        if (!stunned && phaseRef.current === 'racing' && Math.abs(relZ) < 2.8 && Math.abs(pd.lane - me.lane) < 0.34) {
+          claimedPickupsRef.current.add(i);
+          me.weapon = pd.weapon;
+          sfx.levelUp();
+          showBanner(`🔧 Grabbed ${pd.weapon.toUpperCase()}! Press Z/X to swing!`);
+          send({ type: 'rash_pickup', weapon: pd.weapon });
+        }
+      }
+      for (const [id, pm] of pickupMeshes.entries()) {
+        if (!activePickups.has(id)) {
+          scene.remove(pm);
+          pickupMeshes.delete(id);
+        }
+      }
 
       // --- Traffic Cars (deterministic from seed) ---
       const activeTraffic = new Set();
@@ -1009,6 +1108,7 @@ export default function GameRoadRash({ room, pid, send }) {
           lane: r.lane || 0,
           speed: r.speed || 150,
           hp: r.hp ?? 100,
+          weapon: r.weapon || null,
           color: r.color || '#38bdf8',
           stunned: Date.now() < (r.stunUntil || 0),
           attack: r.attack,
@@ -1020,6 +1120,7 @@ export default function GameRoadRash({ room, pid, send }) {
           lane: a.lane,
           speed: a.speed,
           hp: a.hp,
+          weapon: a.weapon || null,
           color: a.color,
           stunned: Date.now() < a.stunUntil,
           attack: Date.now() < a.attackUntil ? a.attack : null,
@@ -1045,8 +1146,8 @@ export default function GameRoadRash({ room, pid, send }) {
         const rx = roadCurveX(b.dist, seed) + b.lane * LANE_SCALE;
         const ry = roadHillY(b.dist, seed);
         mesh.position.set(rx, ry, relZ);
-        animateBike(mesh, b.speed, 0, b.attack, b.speed > 185, b.stunned, dt);
-        updateNameSprite(mesh.userData.sprite, b.name, b.hp);
+        animateBike(mesh, b.speed, 0, b.attack, b.weapon, b.speed > 185, b.stunned, dt);
+        updateNameSprite(mesh.userData.sprite, b.weapon ? `${WEAPON_META[b.weapon]?.icon || ''} ${b.name}` : b.name, b.hp);
       }
       for (const [id, mesh] of rivalMeshes.entries()) {
         if (!activeRivals.has(id)) {
@@ -1120,6 +1221,7 @@ export default function GameRoadRash({ room, pid, send }) {
           rank: aheadCount + 1,
           total: allBikes.length + 1,
           kos: me.kos,
+          weapon: me.weapon,
           rearL,
           rearR,
         });
@@ -1146,22 +1248,28 @@ export default function GameRoadRash({ room, pid, send }) {
   return (
     <div className="space-y-3">
       {/* Classic Road Rash Top Dashboard Strip */}
-      <div className="grid grid-cols-4 gap-2 text-center">
-        <div className="rounded-xl bg-[#111318] px-2 py-2 text-white">
+      <div className="grid grid-cols-5 gap-1.5 text-center">
+        <div className="rounded-xl bg-[#111318] px-1.5 py-2 text-white">
           <div className="text-[9px] font-bold uppercase tracking-wider text-zinc-400">POS</div>
           <div className="font-mono-num text-sm font-bold text-amber-400">#{hud.rank}/{hud.total}</div>
         </div>
-        <div className="rounded-xl bg-[#111318] px-2 py-2 text-white">
+        <div className="rounded-xl bg-[#111318] px-1.5 py-2 text-white">
           <div className="text-[9px] font-bold uppercase tracking-wider text-zinc-400">MPH</div>
           <div className="font-mono-num text-sm font-bold text-emerald-400">{hud.speed}</div>
         </div>
-        <div className="rounded-xl bg-[#111318] px-2 py-2 text-white">
+        <div className="rounded-xl bg-[#111318] px-1.5 py-2 text-white">
           <div className="text-[9px] font-bold uppercase tracking-wider text-zinc-400">HP</div>
           <div className={`font-mono-num text-sm font-bold ${hud.hp > 50 ? 'text-emerald-400' : hud.hp > 25 ? 'text-amber-400' : 'text-rose-400'}`}>{hud.hp}%</div>
         </div>
-        <div className="rounded-xl bg-[#111318] px-2 py-2 text-white">
+        <div className="rounded-xl bg-[#111318] px-1.5 py-2 text-white">
           <div className="text-[9px] font-bold uppercase tracking-wider text-zinc-400">KO</div>
           <div className="font-mono-num text-sm font-bold text-sky-400">{hud.kos}</div>
+        </div>
+        <div className="rounded-xl bg-[#111318] px-1.5 py-2 text-white">
+          <div className="text-[9px] font-bold uppercase tracking-wider text-zinc-400">GEAR</div>
+          <div className="truncate font-mono-num text-xs font-bold text-yellow-300">
+            {hud.weapon ? `${WEAPON_META[hud.weapon]?.icon} ${WEAPON_META[hud.weapon]?.label}` : 'FIST'}
+          </div>
         </div>
       </div>
 
