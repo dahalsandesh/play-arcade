@@ -21,6 +21,9 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
 /* === Retro Arcade CRT, Bevel & Motion === */
 .retro-crt {
   position: relative;

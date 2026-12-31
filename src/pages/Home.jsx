@@ -1,141 +1,305 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, Plus, Trophy, Users } from 'lucide-react';
+import { ChevronDown, Plus, Users, X } from 'lucide-react';
 import { getBest } from '../lib/sfx.js';
 import { randomRoomCode } from '../lib/profile.js';
+import { useIsTouchMobile } from '../lib/device.js';
 
 const SOLO_GAMES = [
-  { to: '/block-drop', title: 'Block Drop', tag: 'Retro CRT · Arcade', color: 'bg-[#18181b] text-emerald-300', badge: 'DROP', desc: '90s brick stacker with CRT scanlines, swipe drag, 7-bag pieces & escalating speed.', bestKey: 'blockdrop', bestLabel: (v) => (v ? `Best: ${v.toLocaleString()}` : 'CRT') },
-  { to: '/brick-breaker', title: 'Brick Breaker', tag: 'Retro CRT · Arcade', color: 'bg-rose-600', badge: 'BRK', desc: 'Classic 80s breakout with touch drag, power-ups, combo audio & faster waves.', bestKey: 'breaker', bestLabel: (v) => (v ? `Best: ${v.toLocaleString()}` : 'CRT') },
-  { to: '/space-defender', title: 'Space Defender', tag: 'Retro CRT · Shooter', color: 'bg-emerald-700', badge: 'UFO', desc: '1978 pixel invaders with bunkers, auto-fire toggle, bonus UFO & accelerating march.', bestKey: 'defender', bestLabel: (v) => (v ? `Best: ${v.toLocaleString()}` : 'CRT') },
-  { to: '/retro-pong', title: 'Retro Pong', tag: 'Retro CRT · 1P/2P', color: 'bg-emerald-950 text-emerald-300', badge: 'PONG', desc: '1972 phosphor CRT ping duel vs AI or 2P split-screen touch. Rally speeds up!', bestKey: 'pong_rally', bestLabel: (v) => (v ? `Rally: ${v}` : '1P / 2P') },
-  { to: '/snake', title: 'Snake Turbo', tag: 'Retro CRT · Reflex', color: 'bg-indigo-600', badge: 'SNAKE', desc: 'Phosphor CRT snake with swipe steering, spark bursts & climbing speed levels.', bestKey: 'snake', bestLabel: (v) => (v ? `Best: ${v}` : 'CRT') },
-  { to: '/2048', title: '2048 Classic', tag: 'Retro CRT · Puzzle', color: 'bg-orange-500', badge: '2048', desc: 'Pop & swipe animations, CRT palette toggle, Undo & escalating merge sounds.', bestKey: '2048', bestLabel: (v) => (v ? `Best: ${v.toLocaleString()}` : 'Play') },
-  { to: '/bagchal', title: 'Bagchal (बाघचाल)', tag: 'Strategy · 1P/2P', color: 'bg-amber-600', badge: '🐯', desc: 'Traditional Nepal 5×5 Tigers & Goats vs Minimax AI, Undo & 2P local.', bestKey: 'bagchal', bestLabel: () => 'AI + 2P' },
-  { to: '/connect-four', title: 'Connect Four', tag: 'Retro CRT · 1P/2P', color: 'bg-blue-700', badge: 'C4', desc: 'Gravity disc duel with bounce drop, Minimax AI (Easy/Med/Hard) & 2P local.', bestKey: 'c4', bestLabel: () => 'AI + 2P' },
-  { to: '/pulse-memory', title: 'Pulse Memory', tag: 'Retro CRT · Audio', color: 'bg-violet-600', badge: '♪', desc: 'Glowing 80s pentatonic sequence game that speeds up every round.', bestKey: 'pulse', bestLabel: (v) => (v ? `Best: R${v}` : 'Play') },
-  { to: '/minesweeper', title: 'Minesweeper Pro', tag: 'Retro · Logic', color: 'bg-emerald-500', badge: 'MINE', desc: '3D beveled classic tiles, safe first click, 3 sizes & mobile Flag toggle.', bestKey: 'mine_easy', bestLabel: (v) => (v ? `Easy: ${v}s` : 'Play') },
-  { to: '/memory', title: 'Memory Match', tag: 'Retro CRT · Speed', color: 'bg-rose-500', badge: 'FLIP', desc: 'Flip animations, combo audio streaks & optional Blitz countdown timer.', bestKey: 'memory_4', bestLabel: (v) => (v ? `4×4: ${v}m` : 'Play') },
-  { to: '/wordle', title: 'Wordle Lite', tag: 'Word · Daily', color: 'bg-teal-600', badge: 'WORD', desc: 'Daily #N & Unlimited 5-letter words with shareable emoji grid.', bestKey: 'wordle_streak', bestLabel: (v) => (v ? `Streak: ${v}` : 'Play') },
+  { to: '/block-drop', title: 'Block Drop', cat: 'retro', img: '/games/block-drop.webp', badge: 'CRT', bestKey: 'blockdrop' },
+  { to: '/brick-breaker', title: 'Brick Breaker', cat: 'retro', img: '/games/brick-breaker.webp', badge: 'CRT', bestKey: 'breaker' },
+  { to: '/space-defender', title: 'Space Defender', cat: 'retro', img: '/games/space-defender.webp', badge: 'CRT', bestKey: 'defender' },
+  { to: '/retro-pong', title: 'Retro Pong', cat: 'retro', img: '/games/retro-pong.webp', badge: '2P', bestKey: 'pong_rally' },
+  { to: '/snake', title: 'Snake Turbo', cat: 'retro', img: '/games/snake.webp', badge: 'CRT', bestKey: 'snake' },
+  { to: '/bagchal', title: 'Bagchal', cat: 'strategy', img: '/games/bagchal.webp', badge: 'AI', bestKey: 'bagchal' },
+  { to: '/connect-four', title: 'Connect Four', cat: 'strategy', img: '/games/connect-four.webp', badge: 'AI', bestKey: 'c4' },
+  { to: '/2048', title: '2048', cat: 'puzzle', img: '/games/2048.webp', badge: 'CRT', bestKey: '2048' },
+  { to: '/wordle', title: 'Wordle', cat: 'puzzle', img: '/games/wordle.webp', badge: 'DAY', bestKey: 'wordle_streak' },
+  { to: '/minesweeper', title: 'Minesweeper', cat: 'puzzle', img: '/games/minesweeper.webp', badge: '', bestKey: 'mine_easy' },
+  { to: '/memory', title: 'Memory', cat: 'puzzle', img: '/games/memory.webp', badge: 'BLZ', bestKey: 'memory_4' },
+  { to: '/pulse-memory', title: 'Pulse Memory', cat: 'puzzle', img: '/games/pulse-memory.webp', badge: 'SFX', bestKey: 'pulse' },
 ];
+
+const MULTI_GAMES = [
+  { id: 'typing', title: 'Typing Race', emoji: '⌨️', tag: 'Desktop', bg: 'from-slate-800 to-zinc-900', desktopOnly: true },
+  { id: 'arena', title: 'Arena Blaster', emoji: '🔫', tag: '20P', bg: 'from-orange-950 to-zinc-900' },
+  { id: 'rush', title: 'Nitro Dash', emoji: '🏎️', tag: '30P', bg: 'from-amber-950 to-zinc-900' },
+  { id: 'tug', title: 'Tug-of-War', emoji: '💪', tag: 'Teams', bg: 'from-rose-950 to-zinc-900' },
+  { id: 'impostor', title: 'Impostor', emoji: '🕵️', tag: '3+', bg: 'from-indigo-950 to-zinc-900' },
+  { id: 'bomb', title: 'Bomb Pass', emoji: '💣', tag: '20P', bg: 'from-red-950 to-zinc-900' },
+  { id: 'buzzer', title: 'Buzzer Blitz', emoji: '🚨', tag: '30P', bg: 'from-yellow-950 to-zinc-900' },
+  { id: 'draw', title: 'Draw & Guess', emoji: '🎨', tag: '20P', bg: 'from-teal-950 to-zinc-900' },
+  { id: 'trivia', title: 'Trivia Sprint', emoji: '🧠', tag: '30P', bg: 'from-emerald-950 to-zinc-900' },
+  { id: 'reaction', title: 'Reaction Duel', emoji: '⚡', tag: '30P', bg: 'from-cyan-950 to-zinc-900' },
+  { id: 'rps', title: 'RPS Showdown', emoji: '✂️', tag: '30P', bg: 'from-violet-950 to-zinc-900' },
+  { id: 'bagchal', title: 'Bagchal 1v1', emoji: '🐯', tag: '2P', bg: 'from-amber-900 to-stone-900' },
+  { id: 'ttt', title: 'Tic-Tac-Toe', emoji: '❌', tag: '2P', bg: 'from-slate-700 to-zinc-900' },
+];
+
+const CATEGORIES = [
+  ['all', 'All'],
+  ['retro', 'Retro'],
+  ['strategy', 'Board'],
+  ['puzzle', 'Puzzle'],
+  ['multi', 'Party'],
+];
+
+function SoloCube({ game }) {
+  const best = getBest(game.bestKey);
+  const pill = best > 0 ? best.toLocaleString() : game.badge;
+  return (
+    <Link to={game.to} className="group block min-w-0">
+      <div className="relative aspect-square overflow-hidden rounded-2xl border border-black/10 bg-[#0f1714] shadow-sm transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-lg group-hover:ring-2 group-hover:ring-orange-400">
+        <img
+          src={game.img}
+          alt={game.title}
+          loading="lazy"
+          className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+        />
+        {pill && (
+          <span className="font-mono-num absolute right-1.5 top-1.5 rounded-md bg-black/75 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-emerald-300 backdrop-blur-sm">
+            {pill}
+          </span>
+        )}
+      </div>
+      <div className="mt-1.5 truncate text-center text-xs font-bold text-[#18181b] group-hover:text-orange-600 sm:text-[13px]">
+        {game.title}
+      </div>
+    </Link>
+  );
+}
+
+function MultiCube({ game, onLaunch }) {
+  return (
+    <button type="button" onClick={onLaunch} className="group block min-w-0 text-left">
+      <div className={`relative flex aspect-square flex-col items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br ${game.bg} shadow-sm transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-lg group-hover:ring-2 group-hover:ring-orange-400`}>
+        <span className="text-3xl transition duration-200 group-hover:scale-110 sm:text-4xl">{game.emoji}</span>
+        <span className="font-mono-num absolute right-1.5 top-1.5 rounded-md bg-black/55 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-orange-300">
+          {game.tag}
+        </span>
+      </div>
+      <div className="mt-1.5 truncate text-center text-xs font-bold text-[#18181b] group-hover:text-orange-600 sm:text-[13px]">
+        {game.title}
+      </div>
+    </button>
+  );
+}
+
+function Section({ title, count, open, onToggle, right, children }) {
+  return (
+    <section className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={onToggle}
+          className="inline-flex items-center gap-2 text-left group"
+        >
+          <ChevronDown size={16} className={`text-zinc-400 transition-transform ${open ? '' : '-rotate-90'}`} />
+          <h2 className="font-display text-lg font-bold text-[#18181b] sm:text-xl">{title}</h2>
+          <span className="font-mono-num rounded-full bg-black/5 px-2 py-0.5 text-[10px] font-bold text-zinc-500">{count}</span>
+        </button>
+        {right}
+      </div>
+      {open && children}
+    </section>
+  );
+}
 
 export default function Home() {
   const nav = useNavigate();
+  const isTouchMobile = useIsTouchMobile();
+  const [activeCat, setActiveCat] = useState('all');
+  const [roomModalOpen, setRoomModalOpen] = useState(false);
   const [joinCode, setJoinCode] = useState('');
+  const [showDesktopGames, setShowDesktopGames] = useState(false);
+  const [openSections, setOpenSections] = useState({
+    retro: true,
+    strategy: true,
+    puzzle: true,
+    multi: true,
+  });
 
   useEffect(() => {
-    document.title = 'Play Arcade — Multiplayer Office Rooms & Classic Browser Games';
+    document.title = 'Play Arcade — Retro CRT & Multiplayer Games';
   }, []);
 
-  const createRoom = () => nav(`/room/${randomRoomCode()}`);
+  const toggleSection = (key) => setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  const createRoom = () => {
+    setRoomModalOpen(false);
+    nav(`/room/${randomRoomCode()}`);
+  };
   const joinRoom = (e) => {
     e.preventDefault();
     const clean = joinCode.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-    if (clean.length >= 3) nav(`/room/${clean}`);
+    if (clean.length >= 3) {
+      setRoomModalOpen(false);
+      nav(`/room/${clean}`);
+    }
   };
 
-  return (
-    <div className="space-y-10">
-      {/* Live Multiplayer Office Room Hero */}
-      <section className="overflow-hidden rounded-3xl bg-[#18181b] p-5 text-white shadow-xl sm:p-10">
-        <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-8">
-          <div className="min-w-0 space-y-3 lg:col-span-7">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-500/20 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-orange-300">
-              <Users size={12} /> Live Office Multiplayer · Zero Signup
-            </span>
-            <h1 className="font-display text-3xl font-bold leading-[1.06] sm:text-5xl">
-              Create a room. Send one link. Play together live.
-            </h1>
-            <p className="max-w-xl text-sm leading-relaxed text-zinc-400">
-              Play <strong className="text-white">Typing Race</strong>, <strong className="text-white">Arena Blaster</strong>, <strong className="text-white">Office Impostor</strong>, <strong className="text-white">Nitro Dash</strong>, <strong className="text-white">Tug-of-War</strong> &amp; <strong className="text-white">Bagchal 1v1</strong> with up to 30 coworkers live — chat, reactions &amp; smart player-count filtering included.
-            </p>
-          </div>
+  const visibleMulti = isTouchMobile && !showDesktopGames
+    ? MULTI_GAMES.filter((g) => !g.desktopOnly)
+    : MULTI_GAMES;
+  const hiddenMultiCount = MULTI_GAMES.length - visibleMulti.length;
 
-          <div className="min-w-0 space-y-3 rounded-2xl bg-white/5 p-4 ring-1 ring-white/10 sm:p-5 lg:col-span-5">
-            <button type="button" onClick={createRoom} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-orange-500 px-4 text-sm font-bold text-white transition hover:bg-orange-600">
+  const retroGames = SOLO_GAMES.filter((g) => g.cat === 'retro');
+  const strategyGames = SOLO_GAMES.filter((g) => g.cat === 'strategy');
+  const puzzleGames = SOLO_GAMES.filter((g) => g.cat === 'puzzle');
+
+  const gridCls = 'grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3.5 md:grid-cols-5 lg:grid-cols-6';
+
+  return (
+    <div className="space-y-6">
+      {/* Compact Category Bar + Merged Multiplayer Room Trigger */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="no-scrollbar flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
+          {CATEGORIES.map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setActiveCat(key)}
+              className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                activeCat === key
+                  ? 'bg-[#18181b] text-white'
+                  : 'border border-black/10 bg-white text-zinc-700 hover:bg-zinc-100'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setRoomModalOpen(true)}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-orange-500 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-orange-600"
+        >
+          <Users size={13} />
+          <span>Room / Join</span>
+        </button>
+      </div>
+
+      {/* Category-Organized Compact Cube Grids — Zero Orphan Slots on Desktop & Mobile */}
+      {activeCat === 'all' && (
+        <Section
+          title="Arcade & Classics"
+          count={SOLO_GAMES.length}
+          open={openSections.retro}
+          onToggle={() => toggleSection('retro')}
+        >
+          <div className={gridCls}>
+            {SOLO_GAMES.map((g) => <SoloCube key={g.to} game={g} />)}
+          </div>
+        </Section>
+      )}
+
+      {activeCat === 'retro' && (
+        <Section title="Retro CRT" count={retroGames.length} open onToggle={() => {}}>
+          <div className={gridCls}>{retroGames.map((g) => <SoloCube key={g.to} game={g} />)}</div>
+        </Section>
+      )}
+
+      {activeCat === 'strategy' && (
+        <Section title="Strategy & Board" count={strategyGames.length} open onToggle={() => {}}>
+          <div className={gridCls}>{strategyGames.map((g) => <SoloCube key={g.to} game={g} />)}</div>
+        </Section>
+      )}
+
+      {activeCat === 'puzzle' && (
+        <Section title="Puzzle & Word" count={puzzleGames.length} open onToggle={() => {}}>
+          <div className={gridCls}>{puzzleGames.map((g) => <SoloCube key={g.to} game={g} />)}</div>
+        </Section>
+      )}
+
+      {(activeCat === 'all' || activeCat === 'multi') && (
+        <Section
+          title="Party Rooms"
+          count={visibleMulti.length}
+          open={activeCat === 'multi' || openSections.multi}
+          onToggle={() => toggleSection('multi')}
+          right={
+            <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">
+              {hiddenMultiCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowDesktopGames((v) => !v)}
+                  className="rounded-full border border-black/10 bg-white px-2.5 py-1 text-[10px] font-semibold text-zinc-600"
+                >
+                  {showDesktopGames ? 'Hide PC' : `+${hiddenMultiCount} PC`}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setRoomModalOpen(true)}
+                className="text-xs font-bold text-orange-600 hover:underline"
+              >
+                + New
+              </button>
+            </div>
+          }
+        >
+          <div className={gridCls}>
+            {visibleMulti.map((g) => (
+              <MultiCube key={g.id} game={g} onLaunch={() => setRoomModalOpen(true)} />
+            ))}
+          </div>
+        </Section>
+      )}
+
+      {/* Compact Create / Join Multiplayer Room Modal */}
+      {roomModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+          onClick={(e) => { if (e.target === e.currentTarget) setRoomModalOpen(false); }}
+        >
+          <div className="w-full max-w-sm space-y-4 rounded-3xl bg-[#18181b] p-6 text-white shadow-2xl">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="font-display text-2xl font-bold">Multiplayer Room</h2>
+                <p className="mt-0.5 text-xs text-zinc-400">Up to 30+ players live · Zero signup</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRoomModalOpen(false)}
+                aria-label="Close"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-zinc-300 hover:bg-white/20"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={createRoom}
+              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-orange-500 px-4 text-sm font-bold text-white transition hover:bg-orange-600"
+            >
               <Plus size={16} /> Create Private Room
             </button>
+
             <div className="flex items-center gap-2 text-[10px] text-zinc-500">
               <span className="h-px flex-1 bg-white/10" /> OR JOIN WITH CODE <span className="h-px flex-1 bg-white/10" />
             </div>
-            <form onSubmit={joinRoom} className="flex min-w-0 gap-2">
+
+            <form onSubmit={joinRoom} className="flex gap-2">
               <input
+                autoFocus
                 value={joinCode}
                 onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
                 maxLength={8}
-                placeholder="KATM"
+                placeholder="e.g. KATM"
                 className="font-mono-num h-11 min-w-0 flex-1 rounded-xl bg-white/10 px-3 text-base font-bold tracking-widest text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-orange-400 sm:text-sm"
               />
-              <button type="submit" disabled={joinCode.trim().length < 3} className="shrink-0 rounded-xl bg-white px-4 text-xs font-bold text-[#18181b] disabled:opacity-40">
+              <button
+                type="submit"
+                disabled={joinCode.trim().length < 3}
+                className="shrink-0 rounded-xl bg-white px-4 text-xs font-bold text-[#18181b] disabled:opacity-40"
+              >
                 Join →
               </button>
             </form>
           </div>
         </div>
-      </section>
-
-      {/* Party Games Preview Strip */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-2xl font-bold">Inside Every Room (13 Live Games · Up to 30 Players)</h2>
-          <button type="button" onClick={createRoom} className="text-xs font-bold text-orange-600 hover:underline">Start a room →</button>
-        </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-          {[
-            ['⌨️', 'Typing Race', 'Desktop best'],
-            ['🔫', 'Arena Blaster', '2D Shooter'],
-            ['🏎️', 'Nitro Dash', 'Banana race'],
-            ['💪', 'Tug-of-War', 'Red vs Blue'],
-            ['🕵️', 'Impostor', '3+ players'],
-            ['💣', 'Bomb Pass', 'Hot potato'],
-            ['🚨', 'Buzzer Blitz', 'Live buzzer'],
-            ['🎨', 'Draw & Guess', 'Live canvas'],
-            ['🧠', 'Trivia Sprint', 'Speed quiz'],
-            ['⚡', 'Reaction Duel', 'ms race'],
-            ['✂️', 'RPS Showdown', 'All players'],
-            ['🐯', 'Bagchal 1v1', 'Smart filter'],
-          ].map(([em, title, sub]) => (
-            <button key={title} type="button" onClick={createRoom} className="rounded-2xl border border-black/10 bg-white p-3.5 text-left transition hover:-translate-y-0.5 hover:border-orange-400">
-              <div className="text-2xl">{em}</div>
-              <div className="mt-1.5 text-xs font-bold text-[#18181b]">{title}</div>
-              <div className="text-[10.5px] text-zinc-500">{sub}</div>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* Solo Classics */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-display text-2xl font-bold">Retro Arcade &amp; Solo Classics (12 Games)</h2>
-          <span className="rounded-full bg-emerald-950 px-3 py-1 font-mono-num text-[10px] font-bold uppercase tracking-wider text-emerald-300">Touch &amp; CRT Ready</span>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {SOLO_GAMES.map((g) => {
-            const best = getBest(g.bestKey);
-            return (
-              <Link key={g.to} to={g.to} className="group flex flex-col justify-between rounded-3xl border border-black/10 bg-white p-5 transition hover:-translate-y-0.5 hover:border-black/25 hover:shadow-lg">
-                <div className="flex items-start justify-between gap-3">
-                  <div className={`font-display flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-[11px] font-bold text-white ${g.color}`}>
-                    {g.badge}
-                  </div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2.5 py-1 font-mono-num text-[10px] font-semibold text-zinc-600">
-                    <Trophy size={10} className="text-amber-500" /> {g.bestLabel(best)}
-                  </span>
-                </div>
-                <div className="mt-4">
-                  <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-400">{g.tag}</div>
-                  <h3 className="font-display mt-0.5 text-xl font-bold text-[#18181b]">{g.title}</h3>
-                  <p className="mt-1 text-xs leading-relaxed text-zinc-600">{g.desc}</p>
-                </div>
-                <div className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-[#18181b] group-hover:text-orange-600">
-                  Play solo <ArrowRight size={13} />
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
+      )}
     </div>
   );
 }
