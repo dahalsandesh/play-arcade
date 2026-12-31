@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, Route, Routes, useLocation } from 'react-router-dom';
 import { Gamepad2, User, Volume2, VolumeX } from 'lucide-react';
 import { isSoundOn, setSoundOn } from './lib/sfx.js';
@@ -26,10 +26,11 @@ import GameMeteor from './games/GameMeteor.jsx';
 
 const LINKS = [
   ['/', 'All', ''],
+  ['/?cat=duel', 'Couples & 2P', 'duel'],
+  ['/?cat=multi', 'Party Rooms', 'multi'],
   ['/?cat=retro', 'Retro CRT', 'retro'],
   ['/?cat=strategy', 'Board & AI', 'strategy'],
   ['/?cat=puzzle', 'Puzzle', 'puzzle'],
-  ['/?cat=multi', 'Party Rooms', 'multi'],
 ];
 
 export default function App() {
@@ -41,6 +42,12 @@ export default function App() {
   const [editOpen, setEditOpen] = useState(false);
   const [nameDraft, setNameDraft] = useState(profile.name || '');
   const [avatarDraft, setAvatarDraft] = useState(profile.avatar || '😀');
+
+  useEffect(() => {
+    const onProf = (e) => { if (e.detail) setProfile(e.detail); };
+    window.addEventListener('arcade:profile', onProf);
+    return () => window.removeEventListener('arcade:profile', onProf);
+  }, []);
 
   const toggleSound = () => {
     const next = !sound;

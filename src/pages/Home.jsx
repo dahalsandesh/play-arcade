@@ -28,8 +28,8 @@ const SOLO_GAMES = [
 
 const MULTI_GAMES = [
   { id: 'rash', title: 'Nitro Rash 3D', img: '/games/mp-rash.svg', tag: '20P', group: 'party' },
-  { id: 'nblitz', title: 'Number Blitz', img: '/games/mp-nblitz.svg', tag: '📱 30P', group: 'party' },
-  { id: 'likely', title: 'Most Likely To', img: '/games/mp-likely.svg', tag: '📱 30P', group: 'party' },
+  { id: 'nblitz', title: 'Number Blitz', img: '/games/mp-nblitz.svg', tag: '30P', group: 'party' },
+  { id: 'likely', title: 'Most Likely To', img: '/games/mp-likely.svg', tag: '30P', group: 'party' },
   { id: 'typing', title: 'Typing Race', img: '/games/mp-typing.svg', tag: 'Desktop', desktopOnly: true, group: 'party' },
   { id: 'arena', title: 'Arena Blaster', img: '/games/mp-arena.svg', tag: '20P', group: 'party' },
   { id: 'tug', title: 'Tug-of-War', img: '/games/mp-tug.svg', tag: 'Teams', group: 'party' },
@@ -46,13 +46,13 @@ const MULTI_GAMES = [
   { id: 'targets', title: 'Target Blitz', img: '/games/mp-targets.svg', tag: '30P', group: 'party' },
   { id: 'mduel', title: 'Memory Duel', img: '/games/mp-mduel.svg', tag: '30P', group: 'party' },
   { id: 'wavelength', title: 'Sync Wavelength', img: '/games/mp-wavelength.svg', tag: '💕 2P', group: 'duel' },
-  { id: 'hockey', title: 'Air Hockey', img: '/games/mp-hockey.svg', tag: '📱 2P', group: 'duel' },
+  { id: 'hockey', title: 'Air Hockey', img: '/games/mp-hockey.svg', tag: '2P', group: 'duel' },
   { id: 'ttal', title: 'Two Truths & Lie', img: '/games/mp-ttal.svg', tag: '💕 2P+', group: 'duel' },
   { id: 'wyr', title: 'Would You Rather', img: '/games/mp-wyr.svg', tag: '💕 2P', group: 'duel' },
   { id: 'knowme', title: 'Know Me Better', img: '/games/mp-knowme.svg', tag: '💕 2P', group: 'duel' },
   { id: 'dots', title: 'Dots & Boxes', img: '/games/mp-dots.svg', tag: '2P', group: 'duel' },
-  { id: 'checkers', title: 'Checkers 1v1', img: '/games/mp-checkers.svg', tag: '📱 2P', group: 'duel' },
-  { id: 'thumbwar', title: 'Thumb War', img: '/games/mp-thumbwar.svg', tag: '📱 2P', group: 'duel' },
+  { id: 'checkers', title: 'Checkers 1v1', img: '/games/mp-checkers.svg', tag: '2P', group: 'duel' },
+  { id: 'thumbwar', title: 'Thumb War', img: '/games/mp-thumbwar.svg', tag: '2P', group: 'duel' },
   { id: 'bagchal', title: 'Bagchal 1v1', img: '/games/bagchal.webp', tag: '2P', group: 'duel' },
   { id: 'ttt', title: 'Tic-Tac-Toe', img: '/games/tic-tac-toe.svg', tag: '2P', group: 'duel' },
 ];
@@ -262,7 +262,7 @@ export default function Home() {
             </button>
           }
         >
-          <div className={gridCls}>
+          <div className={activeCat === 'duel' ? 'grid grid-cols-2 gap-3 sm:grid-cols-5 sm:gap-3.5' : gridCls}>
             {duelGames.map((g) => (
               <MultiCube key={g.id} game={g} onLaunch={() => setRoomModalOpen(true)} />
             ))}

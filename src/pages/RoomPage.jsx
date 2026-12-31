@@ -39,8 +39,8 @@ const GameRoadRash = lazy(() => import('../games/GameRoadRash.jsx'));
 
 const ALL_ROOM_GAMES = [
   { id: 'rash', title: 'Nitro Rash 3D', img: '/games/mp-rash.svg', min: 1, max: 20, tag: '20P' },
-  { id: 'nblitz', title: 'Number Blitz', img: '/games/mp-nblitz.svg', min: 1, max: 30, tag: '📱 30P' },
-  { id: 'likely', title: 'Most Likely To', img: '/games/mp-likely.svg', min: 2, max: 30, tag: '📱 30P' },
+  { id: 'nblitz', title: 'Number Blitz', img: '/games/mp-nblitz.svg', min: 1, max: 30, tag: '30P' },
+  { id: 'likely', title: 'Most Likely To', img: '/games/mp-likely.svg', min: 2, max: 30, tag: '30P' },
   { id: 'typing', title: 'Typing Race', img: '/games/mp-typing.svg', min: 1, max: 30, tag: 'PC', desktopOnly: true },
   { id: 'arena', title: 'Arena Blaster', img: '/games/mp-arena.svg', min: 1, max: 20, tag: '20P' },
   { id: 'tug', title: 'Tug-of-War', img: '/games/mp-tug.svg', min: 2, max: 30, tag: 'Teams' },
@@ -57,13 +57,13 @@ const ALL_ROOM_GAMES = [
   { id: 'targets', title: 'Target Blitz', img: '/games/mp-targets.svg', min: 1, max: 30, tag: '30P' },
   { id: 'mduel', title: 'Memory Duel', img: '/games/mp-mduel.svg', min: 1, max: 30, tag: '30P' },
   { id: 'wavelength', title: 'Sync Wavelength', img: '/games/mp-wavelength.svg', min: 2, max: 2, tag: '💕 2P' },
-  { id: 'hockey', title: 'Air Hockey', img: '/games/mp-hockey.svg', min: 2, max: 2, tag: '📱 2P' },
+  { id: 'hockey', title: 'Air Hockey', img: '/games/mp-hockey.svg', min: 2, max: 2, tag: '2P' },
   { id: 'ttal', title: 'Two Truths & Lie', img: '/games/mp-ttal.svg', min: 2, max: 12, tag: '💕 2P+' },
   { id: 'wyr', title: 'Would You Rather', img: '/games/mp-wyr.svg', min: 2, max: 2, tag: '💕 2P' },
   { id: 'knowme', title: 'Know Me Better', img: '/games/mp-knowme.svg', min: 2, max: 2, tag: '💕 2P' },
   { id: 'dots', title: 'Dots & Boxes', img: '/games/mp-dots.svg', min: 2, max: 2, tag: '2P' },
-  { id: 'checkers', title: 'Checkers 1v1', img: '/games/mp-checkers.svg', min: 2, max: 2, tag: '📱 2P' },
-  { id: 'thumbwar', title: 'Thumb War', img: '/games/mp-thumbwar.svg', min: 2, max: 2, tag: '📱 2P' },
+  { id: 'checkers', title: 'Checkers 1v1', img: '/games/mp-checkers.svg', min: 2, max: 2, tag: '2P' },
+  { id: 'thumbwar', title: 'Thumb War', img: '/games/mp-thumbwar.svg', min: 2, max: 2, tag: '2P' },
   { id: 'bagchal', title: 'Bagchal 1v1', img: '/games/bagchal.webp', min: 2, max: 2, tag: '2P' },
   { id: 'ttt', title: 'Tic-Tac-Toe', img: '/games/tic-tac-toe.svg', min: 2, max: 2, tag: '2P' },
 ];

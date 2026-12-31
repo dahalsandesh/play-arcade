@@ -19,6 +19,7 @@ export function getProfile() {
 export function saveProfile(patch) {
   const next = { ...getProfile(), ...patch };
   try { localStorage.setItem(PROFILE_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+  try { window.dispatchEvent(new CustomEvent('arcade:profile', { detail: next })); } catch { /* ignore */ }
   return next;
 }
 
