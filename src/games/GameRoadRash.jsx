@@ -1318,49 +1318,56 @@ export default function GameRoadRash({ room, pid, send }) {
         )}
       </div>
 
-      {/* Tactile Combat & Steer Controls (Mobile + Desktop) */}
-      <div className="grid grid-cols-5 gap-1.5">
+      {/* Tactile Combat & Steer Controls (Multi-Touch Thumb-First on Mobile + Desktop) */}
+      <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
         <button
           type="button"
-          onPointerDown={() => { touchSteerRef.current = -1; }}
+          onPointerDown={(e) => { e.preventDefault(); touchSteerRef.current = -1; }}
           onPointerUp={() => { touchSteerRef.current = 0; }}
+          onPointerCancel={() => { touchSteerRef.current = 0; }}
           onPointerLeave={() => { touchSteerRef.current = 0; }}
-          className="h-12 select-none rounded-xl border-2 border-[#18181b] bg-zinc-100 text-lg font-black active:bg-zinc-300"
+          aria-label="Steer Left"
+          className="h-14 select-none touch-none rounded-xl border-2 border-[#18181b] bg-zinc-100 text-xl font-black active:bg-zinc-300 sm:h-12"
         >
           ←
         </button>
         <button
           type="button"
-          onClick={() => doAttack('punch')}
-          className="h-12 select-none rounded-xl border-2 border-[#18181b] bg-amber-400 text-xs font-black text-[#18181b] active:scale-95"
+          onPointerDown={(e) => { e.preventDefault(); doAttack('punch'); }}
+          className="flex h-14 select-none touch-none flex-col items-center justify-center rounded-xl border-2 border-[#18181b] bg-amber-400 text-[10px] font-black leading-tight text-[#18181b] active:scale-95 sm:h-12 sm:flex-row sm:gap-1 sm:text-xs"
         >
-          👊 Z
+          <span className="text-base leading-none">👊</span>
+          <span><span className="sm:hidden">HIT</span><span className="hidden sm:inline">Z</span></span>
         </button>
         <button
           type="button"
-          onClick={() => doAttack('kick')}
-          className="h-12 select-none rounded-xl border-2 border-[#18181b] bg-rose-500 text-xs font-black text-white active:scale-95"
+          onPointerDown={(e) => { e.preventDefault(); doAttack('kick'); }}
+          className="flex h-14 select-none touch-none flex-col items-center justify-center rounded-xl border-2 border-[#18181b] bg-rose-500 text-[10px] font-black leading-tight text-white active:scale-95 sm:h-12 sm:flex-row sm:gap-1 sm:text-xs"
         >
-          🦵 X
+          <span className="text-base leading-none">🦵</span>
+          <span><span className="sm:hidden">KICK</span><span className="hidden sm:inline">X</span></span>
         </button>
         <button
           type="button"
-          onClick={triggerNitro}
-          className="inline-flex h-12 select-none items-center justify-center gap-1 rounded-xl border-2 border-[#18181b] bg-orange-500 text-xs font-black text-white active:scale-95"
+          onPointerDown={(e) => { e.preventDefault(); triggerNitro(); }}
+          className="flex h-14 select-none touch-none flex-col items-center justify-center rounded-xl border-2 border-[#18181b] bg-orange-500 text-[10px] font-black leading-tight text-white active:scale-95 sm:h-12 sm:flex-row sm:gap-1 sm:text-xs"
         >
-          <Flame size={14} /> {hud.nitro}%
+          <Flame size={15} />
+          <span className="font-mono-num">{hud.nitro}%</span>
         </button>
         <button
           type="button"
-          onPointerDown={() => { touchSteerRef.current = 1; }}
+          onPointerDown={(e) => { e.preventDefault(); touchSteerRef.current = 1; }}
           onPointerUp={() => { touchSteerRef.current = 0; }}
+          onPointerCancel={() => { touchSteerRef.current = 0; }}
           onPointerLeave={() => { touchSteerRef.current = 0; }}
-          className="h-12 select-none rounded-xl border-2 border-[#18181b] bg-zinc-100 text-lg font-black active:bg-zinc-300"
+          aria-label="Steer Right"
+          className="h-14 select-none touch-none rounded-xl border-2 border-[#18181b] bg-zinc-100 text-xl font-black active:bg-zinc-300 sm:h-12"
         >
           →
         </button>
       </div>
-      <div className="text-center text-[11px] text-zinc-500">
+      <div className="hidden text-center text-[11px] text-zinc-500 sm:block">
         Steer: <kbd className="rounded bg-zinc-200 px-1">←/→</kbd> · Gas/Brake: <kbd className="rounded bg-zinc-200 px-1">↑/↓</kbd> · Punch: <kbd className="rounded bg-zinc-200 px-1">Z</kbd> · Kick: <kbd className="rounded bg-zinc-200 px-1">X</kbd> · Nitro: <kbd className="rounded bg-zinc-200 px-1">Space</kbd>
       </div>
     </div>
