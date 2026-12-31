@@ -74,6 +74,10 @@ export function TypingRaceGame({ room, pid, send }) {
         </div>
         <input
           autoFocus
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
           value={typed}
           disabled={typed === prompt}
           onChange={handleChange}
@@ -208,13 +212,31 @@ export function ArenaShooterGame({ room, pid, send }) {
     send({ type: 'arena_fire', vx: dx / len, vy: dy / len });
   };
 
+  const nudge = (dx, dy) => {
+    const me = entitiesRef.current[pid];
+    if (!me || Date.now() < (me.deadUntil || 0)) return;
+    const nx = Math.max(20, Math.min(620, myPosRef.current.x + dx * 24));
+    const ny = Math.max(20, Math.min(360, myPosRef.current.y + dy * 24));
+    myPosRef.current = { x: nx, y: ny };
+    me.x = nx; me.y = ny;
+    send({ type: 'arena_move', x: nx, y: ny });
+  };
+
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between rounded-2xl bg-[#18181b] px-4 py-2.5 text-xs text-white">
-        <span className="inline-flex items-center gap-1.5 font-bold text-orange-400"><Crosshair size={14} /> Arena Blaster · WASD / Arrows + Click to Shoot</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#18181b] px-4 py-2.5 text-xs text-white">
+        <span className="inline-flex items-center gap-1.5 font-bold text-orange-400"><Crosshair size={14} /> Arena Blaster · Tap arena to fire</span>
         <span className="font-mono-num font-bold">Kills: {myKills}</span>
       </div>
-      <canvas ref={canvasRef} width={640} height={380} onClick={fire} className="h-auto w-full cursor-crosshair rounded-2xl border border-black/10 shadow-lg" />
+      <canvas ref={canvasRef} width={640} height={380} onClick={fire} className="h-auto w-full touch-none cursor-crosshair rounded-2xl border border-black/10 shadow-lg" />
+      <div className="mx-auto grid w-44 grid-cols-3 gap-2 sm:hidden">
+        <div />
+        <button type="button" onClick={() => nudge(0, -1)} className="h-11 touch-manipulation select-none rounded-xl border border-black/10 bg-white text-sm font-bold active:bg-zinc-100">↑</button>
+        <div />
+        <button type="button" onClick={() => nudge(-1, 0)} className="h-11 touch-manipulation select-none rounded-xl border border-black/10 bg-white text-sm font-bold active:bg-zinc-100">←</button>
+        <button type="button" onClick={() => nudge(0, 1)} className="h-11 touch-manipulation select-none rounded-xl border border-black/10 bg-white text-sm font-bold active:bg-zinc-100">↓</button>
+        <button type="button" onClick={() => nudge(1, 0)} className="h-11 touch-manipulation select-none rounded-xl border border-black/10 bg-white text-sm font-bold active:bg-zinc-100">→</button>
+      </div>
     </div>
   );
 }
@@ -260,10 +282,10 @@ export function NitroRushGame({ room, pid, send }) {
         })}
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <button type="button" disabled={myStun || gs.phase !== 'racing'} onClick={() => { sfx.move(); send({ type: 'rush_tap' }); }} className="flex h-20 items-center justify-center gap-2 rounded-2xl bg-orange-500 text-lg font-extrabold text-white shadow-lg active:scale-95 disabled:opacity-50">
+        <button type="button" disabled={myStun || gs.phase !== 'racing'} onClick={() => { sfx.move(); send({ type: 'rush_tap' }); }} className="flex h-20 touch-manipulation select-none items-center justify-center gap-2 rounded-2xl bg-orange-500 text-lg font-extrabold text-white shadow-lg active:scale-95 disabled:opacity-50">
           <Flame size={22} /> {myStun ? 'SLIPPED!' : 'BOOST!'}
         </button>
-        <button type="button" disabled={gs.phase !== 'racing'} onClick={() => { sfx.flag(); send({ type: 'rush_drop' }); }} className="flex h-20 items-center justify-center gap-2 rounded-2xl border-2 border-amber-400 bg-amber-50 text-base font-extrabold text-amber-900 active:scale-95 disabled:opacity-50">
+        <button type="button" disabled={gs.phase !== 'racing'} onClick={() => { sfx.flag(); send({ type: 'rush_drop' }); }} className="flex h-20 touch-manipulation select-none items-center justify-center gap-2 rounded-2xl border-2 border-amber-400 bg-amber-50 text-base font-extrabold text-amber-900 active:scale-95 disabled:opacity-50">
           🍌 Banana Leader
         </button>
       </div>
@@ -292,7 +314,7 @@ export function TugGame({ room, pid, send }) {
       {gs.winner ? (
         <button type="button" onClick={() => send({ type: 'tug_next' })} className="rounded-full bg-[#18181b] px-6 py-2.5 text-sm font-bold text-white">Play Again</button>
       ) : (
-        <button type="button" onClick={() => { sfx.drop(); send({ type: 'tug_pull' }); }} className={`h-24 w-full rounded-3xl text-2xl font-extrabold text-white shadow-xl active:scale-95 ${myTeam === 'red' ? 'bg-rose-500' : 'bg-sky-500'}`}>
+        <button type="button" onClick={() => { sfx.drop(); send({ type: 'tug_pull' }); }} className={`h-24 w-full touch-manipulation select-none rounded-3xl text-2xl font-extrabold text-white shadow-xl active:scale-95 ${myTeam === 'red' ? 'bg-rose-500' : 'bg-sky-500'}`}>
           PULL FOR {myTeam.toUpperCase()}! 💪
         </button>
       )}
@@ -404,7 +426,7 @@ export function BuzzerGame({ room, send }) {
         <div className="text-[10px] font-bold uppercase tracking-widest text-amber-300">Fastest Answer Wins!</div>
         <div className="font-display mt-1 text-2xl font-bold sm:text-3xl">{gs.prompt}</div>
       </div>
-      <button type="button" onClick={() => { sfx.score(); send({ type: 'buzzer_hit' }); }} className="flex h-36 w-full items-center justify-center gap-2 rounded-3xl bg-rose-500 text-3xl font-extrabold text-white shadow-xl active:scale-95">
+      <button type="button" onClick={() => { sfx.score(); send({ type: 'buzzer_hit' }); }} className="flex h-36 w-full touch-manipulation select-none items-center justify-center gap-2 rounded-3xl bg-rose-500 text-3xl font-extrabold text-white shadow-xl active:scale-95">
         <Zap size={30} /> BUZZ IN!
       </button>
       {(gs.buzzes || []).length > 0 && (

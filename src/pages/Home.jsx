@@ -6,6 +6,8 @@ import { randomRoomCode } from '../lib/profile.js';
 
 const SOLO_GAMES = [
   { to: '/bagchal', title: 'Bagchal (बाघचाल)', tag: 'Strategy · 1P/2P', color: 'bg-amber-600', badge: '🐯', desc: 'Traditional Nepal 5×5 Tigers & Goats vs Minimax AI (Easy/Med/Hard) or 2P local.', bestKey: 'bagchal', bestLabel: () => 'AI + 2P' },
+  { to: '/connect-four', title: 'Connect Four', tag: 'Strategy · 1P/2P', color: 'bg-blue-700', badge: 'C4', desc: 'Classic gravity disc duel vs Minimax AI (Easy/Med/Hard) or 2P local.', bestKey: 'c4', bestLabel: () => 'AI + 2P' },
+  { to: '/pulse-memory', title: 'Pulse Memory', tag: 'Audio · Focus', color: 'bg-violet-600', badge: '♪', desc: 'Repeat the glowing musical pentatonic sequence as speed climbs.', bestKey: 'pulse', bestLabel: (v) => (v ? `Best: R${v}` : 'Play') },
   { to: '/2048', title: '2048 Classic', tag: 'Puzzle', color: 'bg-orange-500', badge: '2048', desc: 'Slide & merge tiles with 1-step Undo and swipe support.', bestKey: '2048', bestLabel: (v) => (v ? `Best: ${v.toLocaleString()}` : 'Play') },
   { to: '/block-drop', title: 'Block Drop', tag: 'Arcade', color: 'bg-amber-400 text-zinc-950', badge: 'DROP', desc: '10×20 falling blocks with ghost piece, next preview & hard drop.', bestKey: 'blockdrop', bestLabel: (v) => (v ? `Best: ${v.toLocaleString()}` : 'Play') },
   { to: '/minesweeper', title: 'Minesweeper Pro', tag: 'Logic', color: 'bg-emerald-500', badge: 'MINE', desc: 'Safe first click, 3 sizes & mobile Flag mode.', bestKey: 'mine_easy', bestLabel: (v) => (v ? `Easy: ${v}s` : 'Play') },
@@ -42,7 +44,7 @@ export default function Home() {
               Create a room. Send one link. Play together live.
             </h1>
             <p className="max-w-xl text-sm leading-relaxed text-zinc-400">
-              Play <strong className="text-white">Draw &amp; Guess</strong>, <strong className="text-white">Trivia Sprint</strong>, <strong className="text-white">Reaction Duel</strong>, <strong className="text-white">Tic-Tac-Toe</strong>, and <strong className="text-white">Rock Paper Scissors</strong> in real time with coworkers — live leaderboard, chat &amp; reactions included.
+              Play <strong className="text-white">Typing Race</strong>, <strong className="text-white">Arena Blaster</strong>, <strong className="text-white">Office Impostor</strong>, <strong className="text-white">Nitro Dash</strong>, <strong className="text-white">Tug-of-War</strong> &amp; <strong className="text-white">Bagchal 1v1</strong> with up to 30 coworkers live — chat, reactions &amp; smart player-count filtering included.
             </p>
           </div>
 
@@ -101,7 +103,7 @@ export default function Home() {
 
       {/* Solo Classics */}
       <section className="space-y-4">
-        <h2 className="font-display text-2xl font-bold">Single-Player &amp; Local (7 Games)</h2>
+        <h2 className="font-display text-2xl font-bold">Single-Player &amp; Local (9 Games)</h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {SOLO_GAMES.map((g) => {
             const best = getBest(g.bestKey);

@@ -12,13 +12,15 @@ import GameSnake from './games/GameSnake.jsx';
 import GameMemory from './games/GameMemory.jsx';
 import GameWordle from './games/GameWordle.jsx';
 import GameBagchal from './games/GameBagchal.jsx';
+import GameConnectFour from './games/GameConnectFour.jsx';
+import GamePulse from './games/GamePulse.jsx';
 
 const LINKS = [
   ['/bagchal', 'Bagchal'],
+  ['/connect-four', 'Connect 4'],
   ['/2048', '2048'],
   ['/block-drop', 'Drop'],
   ['/minesweeper', 'Mines'],
-  ['/snake', 'Snake'],
   ['/wordle', 'Wordle'],
 ];
 
@@ -43,7 +45,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-[#f5f4f0] text-[#18181b]">
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-[#f5f4f0] text-[#18181b]">
       <header className="sticky top-0 z-40 border-b border-black/10 bg-[#f5f4f0]/90 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-4 sm:px-6">
           <Link to="/" className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-sm font-bold text-[#18181b]">
@@ -107,11 +109,13 @@ export default function App() {
         </div>
       )}
 
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 sm:py-10">
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/room/:code" element={<RoomPage />} />
           <Route path="/bagchal" element={<GameBagchal />} />
+          <Route path="/connect-four" element={<GameConnectFour />} />
+          <Route path="/pulse-memory" element={<GamePulse />} />
           <Route path="/2048" element={<Game2048 />} />
           <Route path="/block-drop" element={<GameBlockDrop />} />
           <Route path="/minesweeper" element={<GameMinesweeper />} />
