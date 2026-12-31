@@ -14,14 +14,17 @@ import GameWordle from './games/GameWordle.jsx';
 import GameBagchal from './games/GameBagchal.jsx';
 import GameConnectFour from './games/GameConnectFour.jsx';
 import GamePulse from './games/GamePulse.jsx';
+import GameBrickBreaker from './games/GameBrickBreaker.jsx';
+import GameRetroPong from './games/GameRetroPong.jsx';
+import GameSpaceDefender from './games/GameSpaceDefender.jsx';
 
 const LINKS = [
   ['/bagchal', 'Bagchal'],
-  ['/connect-four', 'Connect 4'],
-  ['/2048', '2048'],
   ['/block-drop', 'Drop'],
-  ['/minesweeper', 'Mines'],
-  ['/wordle', 'Wordle'],
+  ['/brick-breaker', 'Breaker'],
+  ['/space-defender', 'Invaders'],
+  ['/retro-pong', 'Pong'],
+  ['/2048', '2048'],
 ];
 
 export default function App() {
@@ -118,6 +121,9 @@ export default function App() {
           <Route path="/pulse-memory" element={<GamePulse />} />
           <Route path="/2048" element={<Game2048 />} />
           <Route path="/block-drop" element={<GameBlockDrop />} />
+          <Route path="/brick-breaker" element={<GameBrickBreaker />} />
+          <Route path="/space-defender" element={<GameSpaceDefender />} />
+          <Route path="/retro-pong" element={<GameRetroPong />} />
           <Route path="/minesweeper" element={<GameMinesweeper />} />
           <Route path="/snake" element={<GameSnake />} />
           <Route path="/memory" element={<GameMemory />} />

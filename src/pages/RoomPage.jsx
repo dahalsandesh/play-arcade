@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Check, Copy, Crown, LogOut, Pencil, Send, Users } from 'lucide-react';
 import { API_WS_BASE, AVATARS, getProfile, saveProfile } from '../lib/profile.js';
+import { useIsTouchMobile } from '../lib/device.js';
 import { DrawGame, ReactionGame, RpsGame, TriviaGame, TttGame } from '../games/MultiGames.jsx';
 import {
   ArenaShooterGame,
@@ -15,7 +16,7 @@ import {
 } from '../games/PartyGames.jsx';
 
 const ALL_ROOM_GAMES = [
-  { id: 'typing', title: '⌨️ Typing Race', desc: 'Live nitro typing speed race + WPM track', min: 1, max: 30, tag: 'Up to 30' },
+  { id: 'typing', title: '⌨️ Typing Race', desc: 'Live nitro typing speed race + WPM track', min: 1, max: 30, tag: 'Desktop', desktopOnly: true },
   { id: 'arena', title: '🔫 Arena Blaster', desc: 'Top-down 2D shooter — move & fire live', min: 1, max: 20, tag: 'Up to 20' },
   { id: 'rush', title: '🏎️ Nitro Dash', desc: 'Tap boost & drop bananas on the leader!', min: 1, max: 30, tag: 'Up to 30' },
   { id: 'tug', title: '💪 Tug-of-War', desc: 'Auto Red vs Blue team pulling chaos', min: 2, max: 30, tag: 'Teams' },
@@ -163,15 +164,17 @@ export default function RoomPage() {
   }
 
   const isHost = room?.hostId === profile.id;
+  const isTouchMobile = useIsTouchMobile();
   const players = [...(room?.players || [])].sort((a, b) => b.score - a.score);
   const onlineCount = players.filter((p) => p.connected).length;
 
-  // Dynamic player-count game filtering!
+  // Dynamic player-count + mobile-touch game filtering!
   const visibleGames = showAllGames
     ? ALL_ROOM_GAMES
     : ALL_ROOM_GAMES.filter((g) => {
         if (onlineCount > 2 && g.max === 2) return false; // Auto-hide 1v1 games when 3+ friends are online
         if (onlineCount < 3 && g.min >= 3) return false; // Auto-hide 3+ games until 3 join
+        if (isTouchMobile && g.desktopOnly) return false; // Hide keyboard-heavy games on touch phones
         return true;
       });
   const hiddenCount = ALL_ROOM_GAMES.length - visibleGames.length;
@@ -252,9 +255,11 @@ export default function RoomPage() {
                   <p className="text-xs text-zinc-500">
                     {onlineCount > 2
                       ? 'Auto-showing group games only (1v1 games hidden so everyone plays together).'
-                      : onlineCount === 2
-                        ? 'Showing both 1v1 duels & party games.'
-                        : 'Share the invite link above, or warm up with a solo game below.'}
+                      : isTouchMobile
+                        ? 'Showing touch-friendly games (desktop-keyboard games hidden).'
+                        : onlineCount === 2
+                          ? 'Showing both 1v1 duels & party games.'
+                          : 'Share the invite link above, or warm up with a solo game below.'}
                   </p>
                 </div>
                 {hiddenCount > 0 && (

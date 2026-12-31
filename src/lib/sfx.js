@@ -84,6 +84,14 @@ export const sfx = {
   levelUp: () => {
     [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 80, 'square', 0.04), i * 55));
   },
+  pongHit: (rally = 1) => tone(380 + Math.min(10, rally) * 28, 45, 'square', 0.048),
+  pongWall: () => tone(210, 32, 'square', 0.03),
+  brickHit: (combo = 1) => tone(480 + Math.min(10, combo) * 42, 48, 'square', 0.042, 620 + combo * 30),
+  powerup: () => [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => tone(f, 55, 'triangle', 0.055), i * 38)),
+  laser: () => tone(880, 75, 'square', 0.035, 220),
+  alienBeat: (step = 0) => tone([110, 98, 87, 82][step % 4], 65, 'square', 0.028),
+  ufo: () => tone(640, 110, 'triangle', 0.045, 920),
+  stageClear: () => [523, 659, 784, 659, 1046].forEach((f, i) => setTimeout(() => tone(f, 95, 'square', 0.045), i * 68)),
   win: () => {
     [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => tone(f, 110, 'square', 0.042), i * 62));
   },

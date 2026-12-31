@@ -242,6 +242,17 @@ export function ArenaShooterGame({ room, pid, send }) {
     send({ type: 'arena_move', x: nx, y: ny });
   };
 
+  const holdTimerRef = useRef(null);
+  const startHold = (dx, dy) => {
+    nudge(dx, dy);
+    if (holdTimerRef.current) clearInterval(holdTimerRef.current);
+    holdTimerRef.current = setInterval(() => nudge(dx, dy), 65);
+  };
+  const stopHold = () => {
+    if (holdTimerRef.current) { clearInterval(holdTimerRef.current); holdTimerRef.current = null; }
+  };
+  useEffect(() => () => stopHold(), []);
+
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#18181b] px-4 py-2.5 text-xs text-white">
@@ -251,11 +262,11 @@ export function ArenaShooterGame({ room, pid, send }) {
       <canvas ref={canvasRef} width={640} height={380} onClick={fire} className="h-auto w-full touch-none cursor-crosshair rounded-2xl border border-black/10 shadow-lg" />
       <div className="mx-auto grid w-44 grid-cols-3 gap-2 sm:hidden">
         <div />
-        <button type="button" onClick={() => nudge(0, -1)} className="h-11 touch-manipulation select-none rounded-xl border border-black/10 bg-white text-sm font-bold active:bg-zinc-100">↑</button>
+        <button type="button" onPointerDown={(e) => { e.preventDefault(); startHold(0, -1); }} onPointerUp={stopHold} onPointerLeave={stopHold} onPointerCancel={stopHold} className="h-12 touch-none select-none rounded-xl border-2 border-[#18181b] bg-zinc-200 text-sm font-bold shadow-[0_3px_0_#18181b] active:translate-y-0.5 active:shadow-none">↑</button>
         <div />
-        <button type="button" onClick={() => nudge(-1, 0)} className="h-11 touch-manipulation select-none rounded-xl border border-black/10 bg-white text-sm font-bold active:bg-zinc-100">←</button>
-        <button type="button" onClick={() => nudge(0, 1)} className="h-11 touch-manipulation select-none rounded-xl border border-black/10 bg-white text-sm font-bold active:bg-zinc-100">↓</button>
-        <button type="button" onClick={() => nudge(1, 0)} className="h-11 touch-manipulation select-none rounded-xl border border-black/10 bg-white text-sm font-bold active:bg-zinc-100">→</button>
+        <button type="button" onPointerDown={(e) => { e.preventDefault(); startHold(-1, 0); }} onPointerUp={stopHold} onPointerLeave={stopHold} onPointerCancel={stopHold} className="h-12 touch-none select-none rounded-xl border-2 border-[#18181b] bg-zinc-200 text-sm font-bold shadow-[0_3px_0_#18181b] active:translate-y-0.5 active:shadow-none">←</button>
+        <button type="button" onPointerDown={(e) => { e.preventDefault(); startHold(0, 1); }} onPointerUp={stopHold} onPointerLeave={stopHold} onPointerCancel={stopHold} className="h-12 touch-none select-none rounded-xl border-2 border-[#18181b] bg-zinc-200 text-sm font-bold shadow-[0_3px_0_#18181b] active:translate-y-0.5 active:shadow-none">↓</button>
+        <button type="button" onPointerDown={(e) => { e.preventDefault(); startHold(1, 0); }} onPointerUp={stopHold} onPointerLeave={stopHold} onPointerCancel={stopHold} className="h-12 touch-none select-none rounded-xl border-2 border-[#18181b] bg-zinc-200 text-sm font-bold shadow-[0_3px_0_#18181b] active:translate-y-0.5 active:shadow-none">→</button>
       </div>
     </div>
   );
