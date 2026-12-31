@@ -13,7 +13,7 @@ const SOLO_GAMES = [
   { to: '/minesweeper', title: 'Minesweeper Pro', tag: 'Logic', color: 'bg-emerald-500', badge: 'MINE', desc: 'Safe first click, 3 sizes & mobile Flag mode.', bestKey: 'mine_easy', bestLabel: (v) => (v ? `Easy: ${v}s` : 'Play') },
   { to: '/snake', title: 'Snake Turbo', tag: 'Reflex', color: 'bg-indigo-500', badge: 'SNAKE', desc: 'Smooth canvas snake with wall/wrap toggle & touch D-pad.', bestKey: 'snake', bestLabel: (v) => (v ? `Best: ${v}` : 'Play') },
   { to: '/memory', title: 'Memory Match', tag: 'Focus', color: 'bg-rose-500', badge: 'FLIP', desc: '4×4 & 6×6 pair-matching puzzle with move counter.', bestKey: 'memory_4', bestLabel: (v) => (v ? `4×4: ${v}m` : 'Play') },
-  { to: '/wordle', title: 'Wordle Lite', tag: 'Word', color: 'bg-teal-600', badge: 'WORD', desc: 'Unlimited 5-letter word guessing with streak tracker.', bestKey: 'wordle_streak', bestLabel: (v) => (v ? `Streak: ${v}` : 'Play') },
+  { to: '/wordle', title: 'Wordle Lite', tag: 'Word', color: 'bg-teal-600', badge: 'WORD', desc: 'Daily #N & Unlimited 5-letter words with shareable emoji grid.', bestKey: 'wordle_streak', bestLabel: (v) => (v ? `Streak: ${v}` : 'Play') },
 ];
 
 export default function Home() {
