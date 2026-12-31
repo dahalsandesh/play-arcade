@@ -28,6 +28,8 @@ const SOLO_GAMES = [
 
 const MULTI_GAMES = [
   { id: 'rash', title: 'Nitro Rash 3D', img: '/games/mp-rash.svg', tag: '20P', group: 'party' },
+  { id: 'nblitz', title: 'Number Blitz', img: '/games/mp-nblitz.svg', tag: '📱 30P', group: 'party' },
+  { id: 'likely', title: 'Most Likely To', img: '/games/mp-likely.svg', tag: '📱 30P', group: 'party' },
   { id: 'typing', title: 'Typing Race', img: '/games/mp-typing.svg', tag: 'Desktop', desktopOnly: true, group: 'party' },
   { id: 'arena', title: 'Arena Blaster', img: '/games/mp-arena.svg', tag: '20P', group: 'party' },
   { id: 'rush', title: 'Nitro Dash', img: '/games/mp-rush.svg', tag: '30P', group: 'party' },
@@ -44,17 +46,21 @@ const MULTI_GAMES = [
   { id: 'stroop', title: 'Color Trap', img: '/games/mp-stroop.svg', tag: '30P', group: 'party' },
   { id: 'targets', title: 'Target Blitz', img: '/games/mp-targets.svg', tag: '30P', group: 'party' },
   { id: 'mduel', title: 'Memory Duel', img: '/games/mp-mduel.svg', tag: '30P', group: 'party' },
+  { id: 'wyr', title: 'Would You Rather', img: '/games/mp-wyr.svg', tag: '💕 2P', group: 'duel' },
+  { id: 'knowme', title: 'Know Me Better', img: '/games/mp-knowme.svg', tag: '💕 2P', group: 'duel' },
+  { id: 'dots', title: 'Dots & Boxes', img: '/games/mp-dots.svg', tag: '2P', group: 'duel' },
+  { id: 'thumbwar', title: 'Thumb War', img: '/games/mp-thumbwar.svg', tag: '📱 2P', group: 'duel' },
   { id: 'bagchal', title: 'Bagchal 1v1', img: '/games/bagchal.webp', tag: '2P', group: 'duel' },
   { id: 'ttt', title: 'Tic-Tac-Toe', img: '/games/tic-tac-toe.svg', tag: '2P', group: 'duel' },
 ];
 
 const CATEGORIES = [
   ['all', 'All'],
+  ['duel', 'Couples & 2P'],
+  ['multi', 'Party (3–30P)'],
   ['retro', 'Retro'],
   ['strategy', 'Board'],
   ['puzzle', 'Puzzle'],
-  ['duel', '2P Duels'],
-  ['multi', 'Party (3–30P)'],
 ];
 
 function SoloCube({ game }) {
@@ -239,7 +245,7 @@ export default function Home() {
 
       {(activeCat === 'all' || activeCat === 'duel') && (
         <Section
-          title="2P Online Duels"
+          title="Couples & 2P Online Duels"
           count={duelGames.length}
           open={activeCat === 'duel' || openSections.multi}
           onToggle={() => toggleSection('multi')}

@@ -214,7 +214,69 @@ const VALID_GAMES = new Set([
   'lobby', 'typing', 'arena', 'rush', 'tug', 'impostor', 'bomb', 'buzzer',
   'draw', 'trivia', 'reaction', 'rps', 'ttt', 'bagchal',
   'emoji', 'highlow', 'stroop', 'targets', 'mduel', 'rash',
+  'wyr', 'knowme', 'dots', 'thumbwar', 'likely', 'nblitz',
 ]);
+
+const WYR_DECKS = {
+  couples: [
+    ['Cook a messy dinner together at home', 'Late-night street food hunt in Thamel'],
+    ['Surprise weekend trip to Pokhara', 'Cozy movie marathon under a blanket'],
+    ['Always hold hands in public', 'Secret inside jokes nobody else gets'],
+    ['Know what your partner is thinking', 'Always know the perfect gift for them'],
+    ['Sunrise hike to Nagarkot together', 'Midnight rooftop chai with rain sounds'],
+    ['Swap phones for 24 hours', 'Delete all social media for 1 month together'],
+    ['Travel the whole world in a van', 'Build a dream cabin in the mountains'],
+    ['Receive a handwritten love letter', 'Receive a surprise playlist of 20 songs'],
+    ['Relive your very first date', 'Fast-forward to your 10th anniversary trip'],
+    ['Slow dance in the kitchen at 2 AM', 'Karaoke duet in front of strangers'],
+  ],
+  friends: [
+    ['Give up coffee/tea for a year', 'Give up fast food for a year'],
+    ['Always be 10 minutes early', 'Always be 10 minutes late'],
+    ['Fight one horse-sized duck', 'Fight 50 duck-sized horses'],
+    ['Have unlimited free flights', 'Have unlimited free food forever'],
+    ['Never use emojis again', 'Never use voice notes again'],
+    ['Live without YouTube for a year', 'Live without music for a year'],
+    ['Read every group chat from 2018', 'Share your last 10 Google searches'],
+    ['Win a lottery ticket secretly', 'Be famous everywhere you walk'],
+    ['Work 4 days × 10 hours', 'Work 5 days × 7 hours'],
+    ['Only whisper when talking', 'Only shout when excited'],
+  ],
+};
+
+const KNOWME_PROMPTS = [
+  { q: 'What is my ultimate comfort food?', opts: ['Hot Momo', 'Dal Bhat', 'Ramen / Noodles', 'Pizza'] },
+  { q: 'My ideal Sunday looks like…', opts: ['Sleeping till noon', 'Cafe & books', 'Road trip / hike', 'Gaming & movies'] },
+  { q: 'Which superpower would I pick first?', opts: ['Teleportation', 'Time travel', 'Read minds', 'Invisibility'] },
+  { q: 'When I am stressed, I usually…', opts: ['Listen to music', 'Eat something good', 'Go quiet & sleep', 'Vent to someone'] },
+  { q: 'My go-to drink at 4 PM?', opts: ['Milk tea / Chai', 'Iced coffee', 'Cold soda', 'Just water'] },
+  { q: 'On vacation, I prefer…', opts: ['Mountains & cold', 'Beach & sun', 'Big city lights', 'Quiet village'] },
+  { q: 'Which texting style is most me?', opts: ['Fast instant replies', 'Voice note essays', 'Meme / sticker king', 'Replies in my head'] },
+  { q: 'My secret red flag?', opts: ['Always 5 mins late', 'Too many tabs open', 'Overthinks texts', 'Steals fries'] },
+];
+
+const LIKELY_PROMPTS = [
+  'Most likely to sleep through a 10 AM meeting?',
+  'Most likely to adopt 5 stray dogs on the way home?',
+  'Most likely to forget their own birthday?',
+  'Most likely to spend their entire salary in 3 days?',
+  'Most likely to survive a zombie apocalypse?',
+  'Most likely to accidentally reply-all to the whole company?',
+  'Most likely to laugh at the absolute worst moment?',
+  'Most likely to book a spontaneous flight at 2 AM?',
+  'Most likely to become a secret millionaire?',
+  'Most likely to burn instant noodles?',
+  'Most likely to win an argument against Google?',
+  'Most likely to start a podcast and quit after 2 episodes?',
+  'Most likely to get lost even with Google Maps open?',
+  'Most likely to cry during a wholesome dog commercial?',
+];
+
+function checkDotsWinner(boxes) {
+  const counts = {};
+  for (const b of boxes) if (b) counts[b] = (counts[b] || 0) + 1;
+  return counts;
+}
 
 const randFrom = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const shuffle = (arr) => {
@@ -486,6 +548,80 @@ export class GameRoom {
 
     if (game === 'mduel') {
       this.gameState = { cards: makeMduelCards(), scores: {}, winnerName: '', round: 1 };
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'wyr') {
+      const deck = WYR_DECKS.couples;
+      this.gameState = {
+        mode: 'couples', idx: 0, phase: 'voting', votes: {}, matches: 0, played: 0,
+        pair: deck[0], total: deck.length,
+      };
+      this.addSystemMsg('💕 Would You Rather started!');
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'knowme') {
+      const online = this.connectedPlayers();
+      const subjectId = online[0]?.id || this.hostId;
+      const p = KNOWME_PROMPTS[0];
+      this.gameState = {
+        idx: 0, phase: 'answering', subjectId, secretChoice: null, guesses: {},
+        matches: 0, played: 0, q: p.q, opts: p.opts, total: KNOWME_PROMPTS.length,
+      };
+      this.addSystemMsg('💘 Know Me Better started!');
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'dots') {
+      const online = this.connectedPlayers();
+      const p1 = online[0]?.id || this.hostId;
+      const p2 = online[1]?.id || null;
+      // 3x3 boxes => 12 horizontal edges (4 rows x 3 cols) + 12 vertical edges (3 rows x 4 cols)
+      this.gameState = {
+        p1, p2, turn: p1,
+        h: Array(12).fill(null),
+        v: Array(12).fill(null),
+        boxes: Array(9).fill(null),
+        winnerName: '',
+      };
+      this.addSystemMsg('✏️ Dots & Boxes started!');
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'thumbwar') {
+      const online = this.connectedPlayers();
+      const p1 = online[0]?.id || this.hostId;
+      const p2 = online[1]?.id || null;
+      this.gameState = {
+        p1, p2, pos: 50, pins: { [p1]: 0, ...(p2 ? { [p2]: 0 } : {}) },
+        phase: 'playing', winnerName: '', round: 1, lastPin: '',
+      };
+      this.addSystemMsg('👍 Thumb War! Tap like crazy to pin!');
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'likely') {
+      this.gameState = {
+        idx: 0, phase: 'voting', votes: {},
+        prompt: LIKELY_PROMPTS[0], deck: shuffle(LIKELY_PROMPTS),
+      };
+      this.addSystemMsg('👀 Most Likely To started!');
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'nblitz') {
+      const grid = shuffle(Array.from({ length: 16 }, (_, i) => i + 1));
+      this.gameState = {
+        grid, progress: {}, finishTimes: {}, startedAt: Date.now(), round: 1,
+      };
+      this.addSystemMsg('⚡ Number Blitz! Tap 1 → 16 fastest!');
       this.broadcastState();
       return;
     }
@@ -925,6 +1061,196 @@ export class GameRoom {
         });
       } else if (msg.type === 'rash_next') {
         this.startGame('rash');
+      }
+      return;
+    }
+
+    // --- WOULD YOU RATHER? (Couple & Friends Mode) ---
+    if (this.game === 'wyr') {
+      const gs = this.gameState;
+      if (msg.type === 'wyr_mode' && (msg.mode === 'couples' || msg.mode === 'friends')) {
+        const deck = WYR_DECKS[msg.mode];
+        this.gameState = { mode: msg.mode, idx: 0, phase: 'voting', votes: {}, matches: 0, played: 0, pair: deck[0], total: deck.length };
+        this.broadcastState();
+      } else if (msg.type === 'wyr_vote' && gs.phase === 'voting' && (msg.choice === 0 || msg.choice === 1)) {
+        gs.votes[pid] = msg.choice;
+        const needed = Math.max(2, this.connectedPlayers().length);
+        if (Object.keys(gs.votes).length >= needed) {
+          gs.phase = 'reveal';
+          gs.played += 1;
+          const vals = Object.values(gs.votes);
+          if (vals.every((v) => v === vals[0])) {
+            gs.matches += 1;
+            for (const id of Object.keys(gs.votes)) { const pl = this.players.get(id); if (pl) pl.score += 25; }
+            this.addSystemMsg('💕 Exact Match! You think alike!');
+          }
+        }
+        this.broadcastState();
+      } else if (msg.type === 'wyr_next') {
+        const deck = WYR_DECKS[gs.mode || 'couples'];
+        const nextIdx = (gs.idx + 1) % deck.length;
+        gs.idx = nextIdx; gs.pair = deck[nextIdx]; gs.votes = {}; gs.phase = 'voting';
+        this.broadcastState();
+      }
+      return;
+    }
+
+    // --- KNOW ME BETTER (Couple & Bestie Quiz) ---
+    if (this.game === 'knowme') {
+      const gs = this.gameState;
+      if (msg.type === 'knowme_pick' && gs.phase === 'answering' && pid === gs.subjectId && msg.idx >= 0 && msg.idx < 4) {
+        gs.secretChoice = Number(msg.idx);
+        gs.phase = 'guessing';
+        this.broadcastState();
+      } else if (msg.type === 'knowme_guess' && gs.phase === 'guessing' && pid !== gs.subjectId && msg.idx >= 0 && msg.idx < 4) {
+        gs.guesses[pid] = Number(msg.idx);
+        const needed = Math.max(1, this.connectedPlayers().length - 1);
+        if (Object.keys(gs.guesses).length >= needed) {
+          gs.phase = 'reveal';
+          gs.played += 1;
+          let anyHit = false;
+          for (const [gid, gval] of Object.entries(gs.guesses)) {
+            if (gval === gs.secretChoice) {
+              anyHit = true;
+              const pl = this.players.get(gid); if (pl) pl.score += 35;
+            }
+          }
+          if (anyHit) { gs.matches += 1; this.addSystemMsg('💘 Nailed it! Great connection!'); }
+        }
+        this.broadcastState();
+      } else if (msg.type === 'knowme_next') {
+        const online = this.connectedPlayers();
+        const curI = online.findIndex((x) => x.id === gs.subjectId);
+        const nextSubj = online[(curI + 1) % Math.max(1, online.length)]?.id || this.hostId;
+        const nextIdx = (gs.idx + 1) % KNOWME_PROMPTS.length;
+        const q = KNOWME_PROMPTS[nextIdx];
+        this.gameState = { ...gs, idx: nextIdx, phase: 'answering', subjectId: nextSubj, secretChoice: null, guesses: {}, q: q.q, opts: q.opts };
+        this.broadcastState();
+      }
+      return;
+    }
+
+    // --- DOTS & BOXES (2P Tap Strategy) ---
+    if (this.game === 'dots') {
+      const gs = this.gameState;
+      if (msg.type === 'dots_edge' && !gs.winnerName) {
+        if (!gs.p2 && pid !== gs.p1) gs.p2 = pid;
+        if (pid !== gs.turn) return;
+        const arr = msg.dir === 'h' ? gs.h : msg.dir === 'v' ? gs.v : null;
+        const idx = Number(msg.idx);
+        if (!arr || idx < 0 || idx >= 12 || arr[idx]) return;
+        arr[idx] = pid;
+
+        let claimed = 0;
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < 3; c++) {
+            const bi = r * 3 + c;
+            if (gs.boxes[bi]) continue;
+            const top = gs.h[r * 3 + c];
+            const bot = gs.h[(r + 1) * 3 + c];
+            const lft = gs.v[r * 4 + c];
+            const rgt = gs.v[r * 4 + c + 1];
+            if (top && bot && lft && rgt) {
+              gs.boxes[bi] = pid;
+              claimed += 1;
+            }
+          }
+        }
+        if (claimed === 0) gs.turn = pid === gs.p1 ? (gs.p2 || gs.p1) : gs.p1;
+        if (gs.boxes.every(Boolean)) {
+          const counts = checkDotsWinner(gs.boxes);
+          const s1 = counts[gs.p1] || 0;
+          const s2 = counts[gs.p2] || 0;
+          const winId = s1 >= s2 ? gs.p1 : gs.p2;
+          gs.winnerName = this.players.get(winId)?.name || 'Winner';
+          const wp = this.players.get(winId); if (wp) { wp.score += 60; wp.wins += 1; }
+          this.addSystemMsg(`✏️ ${gs.winnerName} won Dots & Boxes (${s1}-${s2})!`);
+        }
+        this.broadcastState();
+      } else if (msg.type === 'dots_next') {
+        this.startGame('dots');
+      }
+      return;
+    }
+
+    // --- THUMB WAR (1v1 Speed Tap Battle) ---
+    if (this.game === 'thumbwar') {
+      const gs = this.gameState;
+      if (msg.type === 'tw_tap' && gs.phase === 'playing' && !gs.winnerName) {
+        if (!gs.p2 && pid !== gs.p1) { gs.p2 = pid; gs.pins[pid] = 0; }
+        if (pid === gs.p1) gs.pos = Math.min(100, gs.pos + 4.5);
+        else if (pid === gs.p2) gs.pos = Math.max(0, gs.pos - 4.5);
+        else return;
+        if (gs.pos >= 100 || gs.pos <= 0) {
+          const winnerId = gs.pos >= 100 ? gs.p1 : gs.p2;
+          const wName = this.players.get(winnerId)?.name || 'Player';
+          gs.pins[winnerId] = (gs.pins[winnerId] || 0) + 1;
+          gs.lastPin = `${wName} got a PIN!`;
+          if (gs.pins[winnerId] >= 2) {
+            gs.winnerName = wName;
+            gs.phase = 'done';
+            const wp = this.players.get(winnerId); if (wp) { wp.score += 55; wp.wins += 1; }
+            this.addSystemMsg(`👍 ${wName} won Thumb War 2 pins!`);
+          } else {
+            gs.pos = 50;
+            gs.round += 1;
+            this.addSystemMsg(`👍 ${wName} pinned round ${gs.round - 1}!`);
+          }
+        }
+        this.broadcastState();
+      } else if (msg.type === 'tw_next') {
+        this.startGame('thumbwar');
+      }
+      return;
+    }
+
+    // --- MOST LIKELY TO (Mobile Party Voting) ---
+    if (this.game === 'likely') {
+      const gs = this.gameState;
+      if (msg.type === 'likely_vote' && gs.phase === 'voting' && this.players.has(msg.targetId)) {
+        gs.votes[pid] = msg.targetId;
+        if (Object.keys(gs.votes).length >= Math.max(2, this.connectedPlayers().length)) {
+          gs.phase = 'reveal';
+          const counts = {};
+          for (const t of Object.values(gs.votes)) counts[t] = (counts[t] || 0) + 1;
+          const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+          if (top) {
+            const name = this.players.get(top[0])?.name || 'Player';
+            this.addSystemMsg(`👀 ${name} won "${gs.prompt}"!`);
+          }
+        }
+        this.broadcastState();
+      } else if (msg.type === 'likely_reveal') {
+        gs.phase = 'reveal';
+        this.broadcastState();
+      } else if (msg.type === 'likely_next') {
+        const nextIdx = (gs.idx + 1) % gs.deck.length;
+        gs.idx = nextIdx; gs.prompt = gs.deck[nextIdx]; gs.votes = {}; gs.phase = 'voting';
+        this.broadcastState();
+      }
+      return;
+    }
+
+    // --- NUMBER BLITZ (1->16 Mobile Speed Race) ---
+    if (this.game === 'nblitz') {
+      const gs = this.gameState;
+      if (msg.type === 'nblitz_tap') {
+        const num = Number(msg.num);
+        const cur = gs.progress[pid] || 0;
+        if (num === cur + 1) {
+          gs.progress[pid] = num;
+          if (num === 16 && !gs.finishTimes[pid]) {
+            const ms = Date.now() - gs.startedAt;
+            gs.finishTimes[pid] = ms;
+            const rank = Object.keys(gs.finishTimes).length;
+            p.score += rank === 1 ? 100 : rank === 2 ? 65 : 35;
+            if (rank === 1) p.wins += 1;
+            this.addSystemMsg(`⚡ ${p.name} finished #${rank} in ${(ms / 1000).toFixed(2)}s!`);
+          }
+          this.broadcastState();
+        }
+      } else if (msg.type === 'nblitz_next') {
+        this.startGame('nblitz');
       }
       return;
     }
