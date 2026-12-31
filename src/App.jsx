@@ -11,13 +11,14 @@ import GameMinesweeper from './games/GameMinesweeper.jsx';
 import GameSnake from './games/GameSnake.jsx';
 import GameMemory from './games/GameMemory.jsx';
 import GameWordle from './games/GameWordle.jsx';
+import GameBagchal from './games/GameBagchal.jsx';
 
 const LINKS = [
+  ['/bagchal', 'Bagchal'],
   ['/2048', '2048'],
   ['/block-drop', 'Drop'],
   ['/minesweeper', 'Mines'],
   ['/snake', 'Snake'],
-  ['/memory', 'Memory'],
   ['/wordle', 'Wordle'],
 ];
 
@@ -110,6 +111,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/room/:code" element={<RoomPage />} />
+          <Route path="/bagchal" element={<GameBagchal />} />
           <Route path="/2048" element={<Game2048 />} />
           <Route path="/block-drop" element={<GameBlockDrop />} />
           <Route path="/minesweeper" element={<GameMinesweeper />} />

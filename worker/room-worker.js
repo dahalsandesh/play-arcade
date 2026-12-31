@@ -1,5 +1,5 @@
-// Real-time multiplayer room engine powered by Cloudflare Durable Objects (WebSockets).
-// Zero signup, zero database cost, instant room sync for 2-12 office friends.
+// Real-time multiplayer arcade engine powered by Cloudflare Durable Objects (WebSockets).
+// Supports 2 to 30+ players simultaneously in one office room with zero database cost.
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -15,6 +15,40 @@ const DRAW_WORDS = [
   'Momo', 'Temple', 'Teapot', 'Notebook', 'Drone', 'Submarine', 'Castle', 'Anchor',
 ];
 
+const TYPING_PROMPTS = [
+  'Production deployed cleanly on Friday afternoon and nobody had to roll back.',
+  'Good code reads like a calm conversation while rushed hacks scream for attention.',
+  'Steam rises from fresh momo plates as the Kathmandu morning sun lights the peaks.',
+  'Debugging is twice as hard as writing the code so keep every function simple.',
+  'The fastest keyboard in the office just unlocked unlimited bragging rights today.',
+  'Measure twice, cache once, and always test the checkout flow before launching.',
+  'A quiet sprint with clear tickets beats ten urgent standups about missing specs.',
+  'Coffee fuels the compiler while curiosity keeps the whole engineering team sharp.',
+];
+
+const IMPOSTOR_PLACES = [
+  { place: 'Thamel Cafe', hint: 'Warm drinks & tourists' },
+  { place: 'Server Room', hint: 'Cold air & blinking lights' },
+  { place: 'Sprint Standup', hint: 'Daily 15-minute update' },
+  { place: 'Pokhara Lakeside', hint: 'Boats & mountains' },
+  { place: 'Airport Gate', hint: 'Boarding pass & delays' },
+  { place: 'Dentist Clinic', hint: 'Bright lamp & waiting room' },
+  { place: 'Wedding Party', hint: 'Loud music & buffet line' },
+  { place: 'Movie Theater', hint: 'Dark room & popcorn' },
+  { place: 'Supermarket Checkout', hint: 'Scanning barcodes' },
+  { place: 'Rooftop Chai Stall', hint: 'Steam & evening breeze' },
+];
+
+const BUZZER_PROMPTS = [
+  'Name a programming language that starts with P',
+  'Name something every office desk has too much of',
+  'Name a famous dish in Nepal besides Dal Bhat',
+  'Name a shortcut you use 50 times a day',
+  'Name a reason someone is 5 minutes late to standup',
+  'Name a country whose name starts with S',
+  'Name a movie everyone pretends they have watched',
+];
+
 const TRIVIA_BANK = [
   { q: 'Which HTTP status code means "Too Many Requests"?', opts: ['403', '429', '502', '408'], a: 1 },
   { q: 'What is the highest mountain in the world above sea level?', opts: ['K2', 'Kangchenjunga', 'Mount Everest', 'Lhotse'], a: 2 },
@@ -27,14 +61,22 @@ const TRIVIA_BANK = [
   { q: 'Which port does HTTPS use by default?', opts: ['80', '22', '443', '8080'], a: 2 },
   { q: 'How many bits are in 1 byte?', opts: ['4', '8', '16', '32'], a: 1 },
   { q: 'Which ocean is the largest on Earth?', opts: ['Atlantic', 'Indian', 'Arctic', 'Pacific'], a: 3 },
-  { q: 'What does Git command "git stash" do?', opts: ['Deletes untracked files', 'Saves uncommitted work temporarily', 'Pushes to remote', 'Merges branches'], a: 1 },
+  { q: 'What does "git stash" do?', opts: ['Deletes untracked files', 'Saves uncommitted work temporarily', 'Pushes to remote', 'Merges branches'], a: 1 },
   { q: 'Which SQL clause filters grouped rows?', opts: ['WHERE', 'ORDER BY', 'HAVING', 'LIMIT'], a: 2 },
   { q: 'What is the chemical symbol for Gold?', opts: ['Gd', 'Au', 'Ag', 'Go'], a: 1 },
   { q: 'Which company originally created TypeScript?', opts: ['Google', 'Meta', 'Microsoft', 'Apple'], a: 2 },
   { q: 'What is the capital of Australia?', opts: ['Sydney', 'Melbourne', 'Canberra', 'Perth'], a: 2 },
-  { q: 'Which shortcut usually opens DevTools in Chrome?', opts: ['Ctrl+P', 'F12', 'Ctrl+L', 'F5'], a: 1 },
   { q: 'Which timezone is Nepal Standard Time (NPT)?', opts: ['UTC+5:30', 'UTC+5:45', 'UTC+6:00', 'UTC+5:00'], a: 1 },
+  { q: 'How many tigers start on a Bagchal board?', opts: ['2', '3', '4', '5'], a: 2 },
+  { q: 'Which protocol is used for real-time full-duplex browser chat?', opts: ['SMTP', 'WebSocket', 'FTP', 'IMAP'], a: 1 },
+  { q: 'Which key exits Vim?', opts: ['Ctrl+Z', ':q!', 'Esc+X', 'Alt+Q'], a: 1 },
 ];
+
+const ARENA_COLORS = ['#f97316', '#3b82f6', '#10b981', '#ec4899', '#eab308', '#a855f7', '#06b6d4', '#ef4444'];
+const VALID_GAMES = new Set([
+  'lobby', 'typing', 'arena', 'rush', 'tug', 'impostor', 'bomb', 'buzzer',
+  'draw', 'trivia', 'reaction', 'rps', 'ttt', 'bagchal',
+]);
 
 const randFrom = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const shuffle = (arr) => {
@@ -46,6 +88,41 @@ const shuffle = (arr) => {
   return a;
 };
 
+// Lightweight Bagchal server helpers for 1v1 online room play
+function bagchalNeighbors(idx) {
+  const r = Math.floor(idx / 5), c = idx % 5, out = [];
+  const dirs = [[-1,0],[1,0],[0,-1],[0,1]];
+  if ((r + c) % 2 === 0) dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+  for (const [dr, dc] of dirs) {
+    const nr = r + dr, nc = c + dc;
+    if (nr >= 0 && nr < 5 && nc >= 0 && nc < 5) out.push(nr * 5 + nc);
+  }
+  return out;
+}
+function bagchalJumps(idx) {
+  const r = Math.floor(idx / 5), c = idx % 5, out = [];
+  const dirs = [[-1,0],[1,0],[0,-1],[0,1]];
+  if ((r + c) % 2 === 0) dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+  for (const [dr, dc] of dirs) {
+    const mr = r + dr, mc = c + dc, lr = r + dr * 2, lc = c + dc * 2;
+    if (lr >= 0 && lr < 5 && lc >= 0 && lc < 5) out.push({ mid: mr * 5 + mc, to: lr * 5 + lc });
+  }
+  return out;
+}
+function bagchalCanTigerMove(board) {
+  for (let i = 0; i < 25; i++) {
+    if (board[i] !== 'T') continue;
+    if (bagchalNeighbors(i).some((n) => !board[n])) return true;
+    if (bagchalJumps(i).some((j) => board[j.mid] === 'G' && !board[j.to])) return true;
+  }
+  return false;
+}
+function initBagchal(gId, tId) {
+  const board = Array(25).fill(null);
+  board[0] = 'T'; board[4] = 'T'; board[20] = 'T'; board[24] = 'T';
+  return { board, goatsLeft: 20, captured: 0, turn: 'G', winner: null, gId, tId };
+}
+
 function checkTttWinner(b) {
   const lines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
   for (const [a, c, d] of lines) if (b[a] && b[a] === b[c] && b[a] === b[d]) return { winner: b[a], line: [a, c, d] };
@@ -56,10 +133,10 @@ function checkTttWinner(b) {
 export class GameRoom {
   constructor(state) {
     this.state = state;
-    this.sessions = new Map(); // ws -> playerId
-    this.players = new Map();  // playerId -> { id, name, avatar, score, wins, connected }
+    this.sessions = new Map();
+    this.players = new Map();
     this.hostId = null;
-    this.game = 'lobby'; // lobby | draw | ttt | reaction | trivia | rps
+    this.game = 'lobby';
     this.chat = [];
     this.gameState = {};
     this.timers = [];
@@ -69,35 +146,12 @@ export class GameRoom {
     while (this.timers.length) clearTimeout(this.timers.pop());
   }
 
-  publicState() {
-    const players = [...this.players.values()].map((p) => ({
-      id: p.id, name: p.name, avatar: p.avatar, score: p.score, wins: p.wins, connected: p.connected,
-    }));
-    const gs = { ...this.gameState };
-    // Never leak secret answers to non-authorized players
-    if (this.game === 'draw' && gs.word) {
-      gs.wordHint = gs.word.replace(/[A-Za-z]/g, '_ ').trim();
-      gs.wordLen = gs.word.length;
-      delete gs.word;
-    }
-    if (this.game === 'trivia' && gs.phase === 'question') {
-      delete gs.correctIndex;
-    }
-    if (this.game === 'rps' && gs.phase === 'picking') {
-      gs.pickedIds = Object.keys(gs.picks || {});
-      delete gs.picks;
-    }
-    return {
-      hostId: this.hostId,
-      game: this.game,
-      players,
-      chat: this.chat.slice(-25),
-      gameState: gs,
-    };
+  connectedPlayers() {
+    return [...this.players.values()].filter((p) => p.connected);
   }
 
   send(ws, obj) {
-    try { ws.send(JSON.stringify(obj)); } catch { /* closed */ }
+    try { ws.send(JSON.stringify(obj)); } catch { /* ignore */ }
   }
 
   broadcast(obj) {
@@ -107,12 +161,40 @@ export class GameRoom {
     }
   }
 
+  publicState() {
+    const players = [...this.players.values()].map((p) => ({
+      id: p.id, name: p.name, avatar: p.avatar, score: p.score, wins: p.wins, connected: p.connected,
+    }));
+    const gs = { ...this.gameState };
+    if (this.game === 'draw' && gs.word) {
+      gs.wordHint = gs.word.replace(/[A-Za-z]/g, '_ ').trim();
+      gs.wordLen = gs.word.length;
+      delete gs.word;
+    }
+    if (this.game === 'trivia' && gs.phase === 'question') delete gs.correctIndex;
+    if (this.game === 'rps' && gs.phase === 'picking') {
+      gs.pickedIds = Object.keys(gs.picks || {});
+      delete gs.picks;
+    }
+    if (this.game === 'impostor' && gs.phase !== 'reveal') {
+      delete gs.impostorId;
+      delete gs.secretPlace;
+      delete gs.secretHint;
+    }
+    return { hostId: this.hostId, game: this.game, players, chat: this.chat.slice(-25), gameState: gs };
+  }
+
   broadcastState() {
     const base = this.publicState();
     for (const [ws, pid] of this.sessions.entries()) {
       const payload = { type: 'state', ...base };
       if (this.game === 'draw' && this.gameState.drawerId === pid && this.gameState.word) {
         payload.secretWord = this.gameState.word;
+      }
+      if (this.game === 'impostor' && this.gameState.phase !== 'reveal') {
+        payload.impostorRole = this.gameState.impostorId === pid
+          ? { isImpostor: true, hint: this.gameState.secretHint }
+          : { isImpostor: false, place: this.gameState.secretPlace };
       }
       this.send(ws, payload);
     }
@@ -123,33 +205,86 @@ export class GameRoom {
     if (this.chat.length > 40) this.chat.shift();
   }
 
-  connectedPlayers() {
-    return [...this.players.values()].filter((p) => p.connected);
-  }
-
   startGame(game) {
     this.clearTimers();
     this.game = game;
     const online = this.connectedPlayers();
 
-    if (game === 'lobby') {
-      this.gameState = {};
+    if (game === 'lobby') { this.gameState = {}; this.broadcastState(); return; }
+
+    if (game === 'typing') {
+      this.gameState = { text: randFrom(TYPING_PROMPTS), progress: {}, finishOrder: [], startedAt: Date.now() + 2500, round: (this.gameState.round || 0) + 1 };
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'arena') {
+      const entities = {};
+      online.forEach((p, i) => {
+        entities[p.id] = {
+          x: 80 + ((i * 110) % 480),
+          y: 80 + ((Math.floor(i / 4) * 140) % 240),
+          color: ARENA_COLORS[i % ARENA_COLORS.length],
+          hp: 3, kills: 0, deadUntil: 0,
+        };
+      });
+      this.gameState = { entities, roundEndsAt: Date.now() + 90000 };
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'rush') {
+      const racers = {};
+      online.forEach((p, i) => {
+        racers[p.id] = { pos: 0, stunUntil: 0, color: ARENA_COLORS[i % ARENA_COLORS.length] };
+      });
+      this.gameState = { racers, finishOrder: [], phase: 'racing', round: (this.gameState.round || 0) + 1 };
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'tug') {
+      const teams = {};
+      shuffle(online).forEach((p, i) => { teams[p.id] = i % 2 === 0 ? 'red' : 'blue'; });
+      this.gameState = { rope: 0, teams, winner: null, taps: {} };
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'impostor') {
+      const pick = randFrom(IMPOSTOR_PLACES);
+      const imp = online.length ? randFrom(online).id : null;
+      this.gameState = { phase: 'discuss', impostorId: imp, secretPlace: pick.place, secretHint: pick.hint, votes: {}, endsAt: Date.now() + 90000 };
+      this.addSystemMsg('Roles assigned! Ask short questions and find the Impostor.');
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'bomb') {
+      const holder = online.length ? randFrom(online).id : null;
+      this.startBombRound(holder, 14000);
+      return;
+    }
+
+    if (game === 'buzzer') {
+      this.gameState = { prompt: randFrom(BUZZER_PROMPTS), buzzes: [], open: true, openedAt: Date.now() };
       this.broadcastState();
       return;
     }
 
     if (game === 'ttt') {
-      const xId = online[0]?.id || null;
-      const oId = online[1]?.id || null;
-      this.gameState = { board: Array(9).fill(null), xId, oId, turn: 'X', winner: null, winLine: [] };
+      this.gameState = { board: Array(9).fill(null), xId: online[0]?.id || null, oId: online[1]?.id || null, turn: 'X', winner: null, winLine: [] };
       this.broadcastState();
       return;
     }
 
-    if (game === 'reaction') {
-      this.startReactionRound(1);
+    if (game === 'bagchal') {
+      this.gameState = initBagchal(online[0]?.id || null, online[1]?.id || null);
+      this.broadcastState();
       return;
     }
+
+    if (game === 'reaction') { this.startReactionRound(1); return; }
 
     if (game === 'rps') {
       this.gameState = { phase: 'picking', round: 1, picks: {}, lastResult: '' };
@@ -158,8 +293,8 @@ export class GameRoom {
     }
 
     if (game === 'trivia') {
-      const deck = shuffle(TRIVIA_BANK).slice(0, 6);
-      this.gameState = { deck, idx: 0, phase: 'question', answers: {}, ...this.formatTriviaQ(deck[0], 0, 6) };
+      const deck = shuffle(TRIVIA_BANK).slice(0, 8);
+      this.gameState = { deck, idx: 0, phase: 'question', answers: {}, q: deck[0].q, opts: deck[0].opts, correctIndex: deck[0].a, qNum: 1, totalQ: deck.length, askedAt: Date.now() };
       this.broadcastState();
       return;
     }
@@ -170,19 +305,32 @@ export class GameRoom {
       this.gameState = { drawerId, word, strokes: [], guessedIds: [], phase: 'drawing', endsAt: Date.now() + 65000, lastWord: '' };
       this.addSystemMsg(`${this.players.get(drawerId)?.name || 'Player'} is drawing!`);
       this.broadcastState();
-      const t = setTimeout(() => {
+      this.timers.push(setTimeout(() => {
         if (this.game === 'draw' && this.gameState.phase === 'drawing') {
           this.gameState.lastWord = this.gameState.word;
           this.gameState.phase = 'reveal';
           this.broadcastState();
         }
-      }, 65000);
-      this.timers.push(t);
+      }, 65000));
     }
   }
 
-  formatTriviaQ(q, idx, total) {
-    return { q: q.q, opts: q.opts, correctIndex: q.a, qNum: idx + 1, totalQ: total, askedAt: Date.now() };
+  startBombRound(holderId, durationMs = 13000) {
+    this.clearTimers();
+    const a = 2 + Math.floor(Math.random() * 14);
+    const b = 2 + Math.floor(Math.random() * 14);
+    const ans = a + b;
+    const opts = shuffle([ans, ans + 1, ans - 2, ans + 3]);
+    this.gameState = { phase: 'ticking', holderId, question: `${a} + ${b}`, opts, answer: ans, explodesAt: Date.now() + durationMs, boomName: '' };
+    this.broadcastState();
+    this.timers.push(setTimeout(() => {
+      if (this.game !== 'bomb' || this.gameState.phase !== 'ticking') return;
+      const hp = this.players.get(this.gameState.holderId);
+      this.gameState.boomName = hp?.name || 'Someone';
+      this.gameState.phase = 'boom';
+      for (const pl of this.connectedPlayers()) if (pl.id !== this.gameState.holderId) pl.score += 30;
+      this.broadcastState();
+    }, durationMs));
   }
 
   startReactionRound(round) {
@@ -190,19 +338,17 @@ export class GameRoom {
     this.gameState = { phase: 'waiting', round, times: {}, falseStarts: [], goAt: null };
     this.broadcastState();
     const delay = 1800 + Math.floor(Math.random() * 2800);
-    const t = setTimeout(() => {
+    this.timers.push(setTimeout(() => {
       if (this.game !== 'reaction') return;
       this.gameState.phase = 'go';
       this.gameState.goAt = Date.now();
       this.broadcastState();
-    }, delay);
-    this.timers.push(t);
+    }, delay));
   }
 
   handleMessage(ws, pid, msg) {
     const p = this.players.get(pid);
     if (!p) return;
-
     if (msg.type === 'ping') { this.send(ws, { type: 'pong' }); return; }
 
     if (msg.type === 'update_profile') {
@@ -213,10 +359,26 @@ export class GameRoom {
       return;
     }
 
+    if (msg.type === 'react') {
+      const emoji = String(msg.emoji || '').slice(0, 4);
+      if (emoji) this.broadcast({ type: 'burst', name: p.name, emoji });
+      return;
+    }
+
+    if (msg.type === 'select_game' && pid === this.hostId) {
+      if (VALID_GAMES.has(msg.game)) this.startGame(msg.game);
+      return;
+    }
+
+    if (msg.type === 'reset_scores' && pid === this.hostId) {
+      for (const pl of this.players.values()) { pl.score = 0; pl.wins = 0; }
+      this.broadcastState();
+      return;
+    }
+
     if (msg.type === 'chat') {
       const text = String(msg.text || '').trim().slice(0, 120);
       if (!text) return;
-      // Check Draw & Guess secret word!
       if (this.game === 'draw' && this.gameState.phase === 'drawing' && pid !== this.gameState.drawerId && !this.gameState.guessedIds.includes(pid)) {
         if (text.toLowerCase() === String(this.gameState.word || '').toLowerCase()) {
           const bonus = Math.max(50, Math.round((this.gameState.endsAt - Date.now()) / 500));
@@ -225,8 +387,8 @@ export class GameRoom {
           if (drawer) drawer.score += 35;
           this.gameState.guessedIds.push(pid);
           this.addSystemMsg(`🎉 ${p.name} guessed it! (+${bonus})`);
-          const guessersNeeded = Math.max(1, this.connectedPlayers().filter((x) => x.id !== this.gameState.drawerId).length);
-          if (this.gameState.guessedIds.length >= guessersNeeded) {
+          const needed = Math.max(1, this.connectedPlayers().filter((x) => x.id !== this.gameState.drawerId).length);
+          if (this.gameState.guessedIds.length >= needed) {
             this.clearTimers();
             this.gameState.lastWord = this.gameState.word;
             this.gameState.phase = 'reveal';
@@ -241,20 +403,177 @@ export class GameRoom {
       return;
     }
 
-    if (msg.type === 'react') {
-      const emoji = String(msg.emoji || '').slice(0, 4);
-      if (emoji) this.broadcast({ type: 'burst', name: p.name, emoji });
+    // --- TYPING RACE ---
+    if (this.game === 'typing') {
+      if (msg.type === 'typing_progress') {
+        const pct = Math.max(0, Math.min(100, Number(msg.pct) || 0));
+        const wpm = Math.max(0, Math.min(260, Math.round(Number(msg.wpm) || 0)));
+        const acc = Math.max(0, Math.min(100, Math.round(Number(msg.acc) || 100)));
+        const done = pct >= 100;
+        this.gameState.progress[pid] = { pct, wpm, acc, done };
+        if (done && !this.gameState.finishOrder.includes(pid)) {
+          this.gameState.finishOrder.push(pid);
+          const rank = this.gameState.finishOrder.length;
+          p.score += rank === 1 ? 120 : rank === 2 ? 80 : rank === 3 ? 55 : 30;
+          if (rank === 1) p.wins += 1;
+          this.addSystemMsg(`🏁 ${p.name} finished #${rank} (${wpm} WPM)!`);
+        }
+        this.broadcastState();
+      }
+      if (msg.type === 'typing_next') this.startGame('typing');
       return;
     }
 
-    if (msg.type === 'select_game' && pid === this.hostId) {
-      if (['lobby', 'draw', 'ttt', 'reaction', 'trivia', 'rps'].includes(msg.game)) this.startGame(msg.game);
+    // --- ARENA BLASTER ---
+    if (this.game === 'arena') {
+      const gs = this.gameState;
+      if (!gs.entities[pid]) {
+        gs.entities[pid] = { x: 100 + Math.random() * 440, y: 80 + Math.random() * 220, color: randFrom(ARENA_COLORS), hp: 3, kills: 0, deadUntil: 0 };
+      }
+      const me = gs.entities[pid];
+      if (msg.type === 'arena_move') {
+        if (Date.now() < me.deadUntil) return;
+        me.x = Math.max(20, Math.min(620, Number(msg.x) || me.x));
+        me.y = Math.max(20, Math.min(360, Number(msg.y) || me.y));
+        this.broadcast({ type: 'arena_sync', id: pid, x: me.x, y: me.y, hp: me.hp, kills: me.kills, deadUntil: me.deadUntil });
+      }
+      if (msg.type === 'arena_fire') {
+        if (Date.now() < me.deadUntil) return;
+        const shot = { id: `${Date.now()}-${Math.random()}`, owner: pid, x: me.x, y: me.y, vx: Number(msg.vx) || 0, vy: Number(msg.vy) || 0, color: me.color };
+        this.broadcast({ type: 'arena_shot', shot });
+        // Immediate authoritative ray check along shot vector
+        const len = Math.hypot(shot.vx, shot.vy) || 1;
+        const ux = shot.vx / len, uy = shot.vy / len;
+        for (const [tid, target] of Object.entries(gs.entities)) {
+          if (tid === pid || Date.now() < target.deadUntil) continue;
+          const dx = target.x - me.x, dy = target.y - me.y;
+          const proj = dx * ux + dy * uy;
+          if (proj > 0 && proj < 260) {
+            const perp = Math.abs(dx * -uy + dy * ux);
+            if (perp < 22) {
+              target.hp -= 1;
+              if (target.hp <= 0) {
+                target.hp = 3;
+                target.deadUntil = Date.now() + 2200;
+                target.x = 60 + Math.random() * 520;
+                target.y = 60 + Math.random() * 260;
+                me.kills += 1;
+                p.score += 50;
+                this.addSystemMsg(`💥 ${p.name} blasted ${this.players.get(tid)?.name || 'bot'}!`);
+                this.broadcastState();
+              } else {
+                this.broadcast({ type: 'arena_sync', id: tid, x: target.x, y: target.y, hp: target.hp, kills: target.kills, deadUntil: target.deadUntil });
+              }
+              break;
+            }
+          }
+        }
+      }
       return;
     }
 
-    if (msg.type === 'reset_scores' && pid === this.hostId) {
-      for (const pl of this.players.values()) { pl.score = 0; pl.wins = 0; }
-      this.broadcastState();
+    // --- NITRO DASH ---
+    if (this.game === 'rush') {
+      const gs = this.gameState;
+      if (!gs.racers[pid]) gs.racers[pid] = { pos: 0, stunUntil: 0, color: randFrom(ARENA_COLORS) };
+      if (msg.type === 'rush_tap' && gs.phase === 'racing') {
+        const r = gs.racers[pid];
+        if (Date.now() < r.stunUntil || r.pos >= 100) return;
+        const step = Math.random() < 0.12 ? 9 : 4.2;
+        r.pos = Math.min(100, r.pos + step);
+        if (r.pos >= 100 && !gs.finishOrder.includes(pid)) {
+          gs.finishOrder.push(pid);
+          const rank = gs.finishOrder.length;
+          p.score += rank === 1 ? 100 : rank === 2 ? 65 : 35;
+          if (rank === 1) p.wins += 1;
+          this.addSystemMsg(`🏎️ ${p.name} crossed #${rank}!`);
+          if (gs.finishOrder.length >= Math.min(3, Math.max(1, this.connectedPlayers().length))) gs.phase = 'done';
+        }
+        this.broadcastState();
+      }
+      if (msg.type === 'rush_drop' && gs.phase === 'racing') {
+        // Stun the current leader briefly (funny chaos button!)
+        const leader = Object.entries(gs.racers).filter(([id, r]) => id !== pid && r.pos < 100).sort((a, b) => b[1].pos - a[1].pos)[0];
+        if (leader) {
+          leader[1].stunUntil = Date.now() + 1400;
+          this.addSystemMsg(`🍌 ${p.name} dropped a banana on ${this.players.get(leader[0])?.name || 'leader'}!`);
+          this.broadcastState();
+        }
+      }
+      if (msg.type === 'rush_next') this.startGame('rush');
+      return;
+    }
+
+    // --- TUG OF WAR ---
+    if (this.game === 'tug') {
+      const gs = this.gameState;
+      if (msg.type === 'tug_pull' && !gs.winner) {
+        const team = gs.teams[pid] || (Math.random() < 0.5 ? 'red' : 'blue');
+        gs.teams[pid] = team;
+        gs.rope = Math.max(-100, Math.min(100, gs.rope + (team === 'red' ? -4 : 4)));
+        gs.taps[pid] = (gs.taps[pid] || 0) + 1;
+        if (gs.rope <= -100 || gs.rope >= 100) {
+          gs.winner = gs.rope <= -100 ? 'red' : 'blue';
+          for (const pl of this.connectedPlayers()) if (gs.teams[pl.id] === gs.winner) { pl.score += 60; pl.wins += 1; }
+          this.addSystemMsg(`🎉 Team ${gs.winner.toUpperCase()} won Tug-of-War!`);
+        }
+        this.broadcastState();
+      }
+      if (msg.type === 'tug_next') this.startGame('tug');
+      return;
+    }
+
+    // --- OFFICE IMPOSTOR ---
+    if (this.game === 'impostor') {
+      const gs = this.gameState;
+      if (msg.type === 'impostor_vote' && gs.phase === 'discuss') {
+        gs.votes[pid] = msg.targetId;
+        if (Object.keys(gs.votes).length >= Math.max(2, this.connectedPlayers().length)) {
+          gs.phase = 'reveal';
+          const counts = {};
+          Object.values(gs.votes).forEach((t) => { counts[t] = (counts[t] || 0) + 1; });
+          const caught = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] === gs.impostorId;
+          if (caught) {
+            for (const pl of this.connectedPlayers()) if (pl.id !== gs.impostorId) pl.score += 50;
+          } else {
+            const imp = this.players.get(gs.impostorId);
+            if (imp) { imp.score += 100; imp.wins += 1; }
+          }
+        }
+        this.broadcastState();
+      }
+      if (msg.type === 'impostor_reveal') { gs.phase = 'reveal'; this.broadcastState(); }
+      if (msg.type === 'impostor_next') this.startGame('impostor');
+      return;
+    }
+
+    // --- HOT POTATO BOMB ---
+    if (this.game === 'bomb') {
+      const gs = this.gameState;
+      if (msg.type === 'bomb_answer' && gs.phase === 'ticking' && pid === gs.holderId) {
+        if (Number(msg.val) === gs.answer) {
+          const others = this.connectedPlayers().filter((x) => x.id !== pid);
+          const next = others.length ? randFrom(others).id : pid;
+          const left = Math.max(4500, gs.explodesAt - Date.now() + 900);
+          p.score += 15;
+          this.startBombRound(next, left);
+        }
+      }
+      if (msg.type === 'bomb_next') this.startGame('bomb');
+      return;
+    }
+
+    // --- BUZZER BLITZ ---
+    if (this.game === 'buzzer') {
+      const gs = this.gameState;
+      if (msg.type === 'buzzer_hit' && gs.open) {
+        if (!gs.buzzes.some((b) => b.id === pid)) {
+          gs.buzzes.push({ id: pid, name: p.name, avatar: p.avatar, ms: Date.now() - gs.openedAt });
+          if (gs.buzzes.length === 1) p.score += 20;
+          this.broadcastState();
+        }
+      }
+      if (msg.type === 'buzzer_reset') this.startGame('buzzer');
       return;
     }
 
@@ -267,33 +586,20 @@ export class GameRoom {
           if (this.gameState.strokes.length > 250) this.gameState.strokes.shift();
           this.broadcast({ type: 'draw_stroke', stroke: st });
         }
-        return;
-      }
-      if (msg.type === 'draw_clear' && pid === this.gameState.drawerId) {
+      } else if (msg.type === 'draw_clear' && pid === this.gameState.drawerId) {
         this.gameState.strokes = [];
         this.broadcast({ type: 'draw_clear' });
-        return;
-      }
-      if (msg.type === 'draw_next') {
+      } else if (msg.type === 'draw_next') {
         const online = this.connectedPlayers();
         if (!online.length) return;
-        const currIdx = online.findIndex((x) => x.id === this.gameState.drawerId);
-        const nextDrawer = online[(currIdx + 1) % online.length];
+        const idx = online.findIndex((x) => x.id === this.gameState.drawerId);
+        const nextDrawer = online[(idx + 1) % online.length];
         this.clearTimers();
-        const word = randFrom(DRAW_WORDS.filter((w) => w !== this.gameState.lastWord));
-        this.gameState = { drawerId: nextDrawer.id, word, strokes: [], guessedIds: [], phase: 'drawing', endsAt: Date.now() + 65000, lastWord: '' };
+        this.gameState = { drawerId: nextDrawer.id, word: randFrom(DRAW_WORDS.filter((w) => w !== this.gameState.lastWord)), strokes: [], guessedIds: [], phase: 'drawing', endsAt: Date.now() + 65000, lastWord: '' };
         this.addSystemMsg(`${nextDrawer.name} is drawing next!`);
         this.broadcastState();
-        const t = setTimeout(() => {
-          if (this.game === 'draw' && this.gameState.phase === 'drawing') {
-            this.gameState.lastWord = this.gameState.word;
-            this.gameState.phase = 'reveal';
-            this.broadcastState();
-          }
-        }, 65000);
-        this.timers.push(t);
-        return;
       }
+      return;
     }
 
     // --- TIC-TAC-TOE ---
@@ -302,144 +608,122 @@ export class GameRoom {
         if (!this.gameState.xId || this.gameState.xId === pid) this.gameState.xId = pid;
         else if (!this.gameState.oId && this.gameState.xId !== pid) this.gameState.oId = pid;
         this.broadcastState();
-        return;
-      }
-      if (msg.type === 'ttt_move') {
-        const idx = Number(msg.idx);
-        const gs = this.gameState;
+      } else if (msg.type === 'ttt_move') {
+        const idx = Number(msg.idx), gs = this.gameState;
         if (gs.winner || idx < 0 || idx > 8 || gs.board[idx]) return;
-        const expected = gs.turn === 'X' ? gs.xId : gs.oId;
-        if (pid !== expected) return;
+        if (pid !== (gs.turn === 'X' ? gs.xId : gs.oId)) return;
         gs.board[idx] = gs.turn;
         const res = checkTttWinner(gs.board);
         if (res) {
-          gs.winner = res.winner;
-          gs.winLine = res.line;
+          gs.winner = res.winner; gs.winLine = res.line;
           if (res.winner === 'X' || res.winner === 'O') {
-            const winId = res.winner === 'X' ? gs.xId : gs.oId;
-            const wp = this.players.get(winId);
+            const wp = this.players.get(res.winner === 'X' ? gs.xId : gs.oId);
             if (wp) { wp.score += 100; wp.wins += 1; }
           }
-        } else {
-          gs.turn = gs.turn === 'X' ? 'O' : 'X';
-        }
+        } else gs.turn = gs.turn === 'X' ? 'O' : 'X';
         this.broadcastState();
-        return;
-      }
-      if (msg.type === 'ttt_rematch') {
+      } else if (msg.type === 'ttt_rematch') {
         const online = this.connectedPlayers();
-        const prevX = this.gameState.xId;
-        const prevO = this.gameState.oId;
-        this.gameState = {
-          board: Array(9).fill(null),
-          xId: prevO || online[0]?.id || null,
-          oId: prevX || online[1]?.id || null,
-          turn: 'X',
-          winner: null,
-          winLine: [],
-        };
+        this.gameState = { board: Array(9).fill(null), xId: this.gameState.oId || online[0]?.id || null, oId: this.gameState.xId || online[1]?.id || null, turn: 'X', winner: null, winLine: [] };
         this.broadcastState();
-        return;
       }
+      return;
     }
 
-    // --- REACTION DUEL ---
-    if (this.game === 'reaction') {
-      if (msg.type === 'reaction_tap') {
-        const gs = this.gameState;
-        if (gs.phase === 'waiting') {
-          if (!gs.falseStarts.includes(pid)) {
-            gs.falseStarts.push(pid);
-            p.score = Math.max(0, p.score - 20);
-            this.broadcastState();
-          }
-          return;
+    // --- BAGCHAL ONLINE 1v1 ---
+    if (this.game === 'bagchal') {
+      const gs = this.gameState;
+      if (msg.type === 'bagchal_join') {
+        if (!gs.gId || gs.gId === pid) gs.gId = pid;
+        else if (!gs.tId && gs.gId !== pid) gs.tId = pid;
+        this.broadcastState();
+      } else if (msg.type === 'bagchal_move' && !gs.winner) {
+        if (pid !== (gs.turn === 'G' ? gs.gId : gs.tId)) return;
+        const m = msg.move;
+        if (!m) return;
+        if (gs.turn === 'G') {
+          if (gs.goatsLeft > 0 && m.type === 'place' && m.to >= 0 && m.to < 25 && !gs.board[m.to]) {
+            gs.board[m.to] = 'G'; gs.goatsLeft -= 1; gs.turn = 'T';
+          } else if (gs.goatsLeft === 0 && m.type === 'move' && gs.board[m.from] === 'G' && !gs.board[m.to] && bagchalNeighbors(m.from).includes(m.to)) {
+            gs.board[m.to] = 'G'; gs.board[m.from] = null; gs.turn = 'T';
+          } else return;
+        } else {
+          if (m.type === 'capture' && gs.board[m.from] === 'T' && gs.board[m.mid] === 'G' && !gs.board[m.to] && bagchalJumps(m.from).some((j) => j.mid === m.mid && j.to === m.to)) {
+            gs.board[m.to] = 'T'; gs.board[m.from] = null; gs.board[m.mid] = null; gs.captured += 1; gs.turn = 'G';
+          } else if (m.type === 'move' && gs.board[m.from] === 'T' && !gs.board[m.to] && bagchalNeighbors(m.from).includes(m.to)) {
+            gs.board[m.to] = 'T'; gs.board[m.from] = null; gs.turn = 'G';
+          } else return;
         }
-        if (gs.phase === 'go' && gs.times[pid] === undefined && !gs.falseStarts.includes(pid)) {
-          const ms = Math.max(1, Date.now() - gs.goAt);
-          gs.times[pid] = ms;
+        if (gs.captured >= 5) { gs.winner = 'T'; const wp = this.players.get(gs.tId); if (wp) { wp.score += 120; wp.wins += 1; } }
+        else if (!bagchalCanTigerMove(gs.board)) { gs.winner = 'G'; const wp = this.players.get(gs.gId); if (wp) { wp.score += 120; wp.wins += 1; } }
+        this.broadcastState();
+      } else if (msg.type === 'bagchal_rematch') {
+        const online = this.connectedPlayers();
+        this.gameState = initBagchal(gs.tId || online[0]?.id || null, gs.gId || online[1]?.id || null);
+        this.broadcastState();
+      }
+      return;
+    }
+
+    // --- REACTION / TRIVIA / RPS ---
+    if (this.game === 'reaction') {
+      const gs = this.gameState;
+      if (msg.type === 'reaction_tap') {
+        if (gs.phase === 'waiting' && !gs.falseStarts.includes(pid)) {
+          gs.falseStarts.push(pid); p.score = Math.max(0, p.score - 20); this.broadcastState();
+        } else if (gs.phase === 'go' && gs.times[pid] === undefined && !gs.falseStarts.includes(pid)) {
+          gs.times[pid] = Math.max(1, Date.now() - gs.goAt);
           const rank = Object.keys(gs.times).length;
-          if (rank === 1) { p.score += 100; p.wins += 1; }
-          else if (rank === 2) p.score += 60;
-          else p.score += 30;
-          const active = this.connectedPlayers().filter((x) => !gs.falseStarts.includes(x.id));
-          if (Object.keys(gs.times).length >= active.length) {
-            gs.phase = 'result';
-          }
+          p.score += rank === 1 ? 100 : rank === 2 ? 60 : 30;
+          if (rank === 1) p.wins += 1;
+          if (Object.keys(gs.times).length >= this.connectedPlayers().filter((x) => !gs.falseStarts.includes(x.id)).length) gs.phase = 'result';
           this.broadcastState();
         }
-        return;
-      }
-      if (msg.type === 'reaction_next') {
-        this.startReactionRound((this.gameState.round || 1) + 1);
-        return;
-      }
+      } else if (msg.type === 'reaction_next') this.startReactionRound((gs.round || 1) + 1);
+      return;
     }
 
-    // --- TRIVIA SPRINT ---
     if (this.game === 'trivia') {
-      if (msg.type === 'trivia_answer' && this.gameState.phase === 'question') {
-        const gs = this.gameState;
-        if (gs.answers[pid] !== undefined) return;
-        const choice = Number(msg.idx);
-        const correct = choice === gs.correctIndex;
-        gs.answers[pid] = choice;
-        if (correct) {
-          const secs = (Date.now() - gs.askedAt) / 1000;
-          p.score += Math.max(40, Math.round(120 - secs * 5));
-        }
-        const onlineCount = Math.max(1, this.connectedPlayers().length);
-        if (Object.keys(gs.answers).length >= onlineCount) gs.phase = 'reveal';
+      const gs = this.gameState;
+      if (msg.type === 'trivia_answer' && gs.phase === 'question' && gs.answers[pid] === undefined) {
+        gs.answers[pid] = Number(msg.idx);
+        if (Number(msg.idx) === gs.correctIndex) p.score += Math.max(40, Math.round(120 - ((Date.now() - gs.askedAt) / 1000) * 5));
+        if (Object.keys(gs.answers).length >= Math.max(1, this.connectedPlayers().length)) gs.phase = 'reveal';
         this.broadcastState();
-        return;
-      }
-      if (msg.type === 'trivia_reveal') {
-        this.gameState.phase = 'reveal';
-        this.broadcastState();
-        return;
-      }
-      if (msg.type === 'trivia_next') {
-        const gs = this.gameState;
+      } else if (msg.type === 'trivia_reveal') { gs.phase = 'reveal'; this.broadcastState(); }
+      else if (msg.type === 'trivia_next') {
         const nextIdx = gs.idx + 1;
-        if (nextIdx >= gs.deck.length) {
-          const deck = shuffle(TRIVIA_BANK).slice(0, 6);
-          this.gameState = { deck, idx: 0, phase: 'question', answers: {}, ...this.formatTriviaQ(deck[0], 0, 6) };
-        } else {
-          this.gameState = { ...gs, idx: nextIdx, phase: 'question', answers: {}, ...this.formatTriviaQ(gs.deck[nextIdx], nextIdx, gs.deck.length) };
+        if (nextIdx >= gs.deck.length) this.startGame('trivia');
+        else {
+          const q = gs.deck[nextIdx];
+          this.gameState = { ...gs, idx: nextIdx, phase: 'question', answers: {}, q: q.q, opts: q.opts, correctIndex: q.a, qNum: nextIdx + 1, totalQ: gs.deck.length, askedAt: Date.now() };
+          this.broadcastState();
         }
-        this.broadcastState();
-        return;
       }
+      return;
     }
 
-    // --- ROCK PAPER SCISSORS ---
     if (this.game === 'rps') {
-      if (msg.type === 'rps_pick' && this.gameState.phase === 'picking') {
-        if (!['rock', 'paper', 'scissors'].includes(msg.choice)) return;
-        this.gameState.picks[pid] = msg.choice;
-        const online = this.connectedPlayers();
-        if (Object.keys(this.gameState.picks).length >= Math.max(2, online.length)) {
+      const gs = this.gameState;
+      if (msg.type === 'rps_pick' && gs.phase === 'picking' && ['rock', 'paper', 'scissors'].includes(msg.choice)) {
+        gs.picks[pid] = msg.choice;
+        if (Object.keys(gs.picks).length >= Math.max(2, this.connectedPlayers().length)) {
           const beats = { rock: 'scissors', paper: 'rock', scissors: 'paper' };
-          const entries = Object.entries(this.gameState.picks);
+          const entries = Object.entries(gs.picks);
           const unique = [...new Set(entries.map(([, c]) => c))];
           if (unique.length === 2) {
             const winChoice = beats[unique[0]] === unique[1] ? unique[0] : unique[1];
             const winners = entries.filter(([, c]) => c === winChoice).map(([id]) => {
-              const wp = this.players.get(id);
-              if (wp) { wp.score += 50; wp.wins += 1; }
+              const wp = this.players.get(id); if (wp) { wp.score += 50; wp.wins += 1; }
               return wp?.name || 'Player';
             });
-            this.gameState.lastResult = `${winners.join(' & ')} won with ${winChoice}!`;
-          } else {
-            this.gameState.lastResult = 'Draw — everyone matched or split 3 ways!';
-          }
-          this.gameState.phase = 'reveal';
+            gs.lastResult = `${winners.join(' & ')} won with ${winChoice}!`;
+          } else gs.lastResult = 'Draw — everyone matched or split 3 ways!';
+          gs.phase = 'reveal';
         }
         this.broadcastState();
-        return;
-      }
-      if (msg.type === 'rps_next') {
-        this.gameState = { phase: 'picking', round: (this.gameState.round || 1) + 1, picks: {}, lastResult: '' };
+      } else if (msg.type === 'rps_next') {
+        this.gameState = { phase: 'picking', round: (gs.round || 1) + 1, picks: {}, lastResult: '' };
         this.broadcastState();
       }
     }
@@ -452,7 +736,6 @@ export class GameRoom {
         headers: { ...CORS, 'Content-Type': 'application/json' },
       });
     }
-
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     server.accept();
@@ -466,40 +749,26 @@ export class GameRoom {
       this.addSystemMsg(`${avatar} ${name} joined the room.`);
     } else {
       const existing = this.players.get(pid);
-      existing.name = name;
-      existing.avatar = avatar;
-      existing.connected = true;
+      existing.name = name; existing.avatar = avatar; existing.connected = true;
     }
-
-    if (!this.hostId || !this.players.get(this.hostId)?.connected) {
-      this.hostId = pid;
-    }
+    if (!this.hostId || !this.players.get(this.hostId)?.connected) this.hostId = pid;
 
     this.sessions.set(server, pid);
     this.broadcastState();
 
     server.addEventListener('message', (ev) => {
-      try {
-        const msg = JSON.parse(ev.data);
-        this.handleMessage(server, pid, msg);
-      } catch { /* ignore malformed */ }
+      try { this.handleMessage(server, pid, JSON.parse(ev.data)); } catch { /* ignore */ }
     });
-
     const onLeave = () => {
       this.sessions.delete(server);
-      const stillHere = [...this.sessions.values()].includes(pid);
-      if (!stillHere && this.players.has(pid)) {
+      if (![...this.sessions.values()].includes(pid) && this.players.has(pid)) {
         this.players.get(pid).connected = false;
-        if (this.hostId === pid) {
-          const next = this.connectedPlayers()[0];
-          this.hostId = next ? next.id : null;
-        }
+        if (this.hostId === pid) this.hostId = this.connectedPlayers()[0]?.id || null;
         this.broadcastState();
       }
     };
     server.addEventListener('close', onLeave);
     server.addEventListener('error', onLeave);
-
     return new Response(null, { status: 101, webSocket: client });
   }
 }
@@ -508,24 +777,13 @@ export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
     const url = new URL(request.url);
-
     if (url.pathname === '/api/health') {
-      return new Response(JSON.stringify({ ok: true, service: 'play-arcade-api', durableObjects: Boolean(env.ROOMS) }), {
+      return new Response(JSON.stringify({ ok: true, service: 'play-arcade-api', durableObjects: Boolean(env.ROOMS), games: VALID_GAMES.size - 1 }), {
         headers: { ...CORS, 'Content-Type': 'application/json' },
       });
     }
-
     const m = url.pathname.match(/^\/api\/room\/([A-Za-z0-9]{3,8})(\/ws)?$/);
-    if (m) {
-      const code = m[1].toUpperCase();
-      const id = env.ROOMS.idFromName(code);
-      const stub = env.ROOMS.get(id);
-      return stub.fetch(request);
-    }
-
-    return new Response(JSON.stringify({ ok: false, message: 'Not found' }), {
-      status: 404,
-      headers: { ...CORS, 'Content-Type': 'application/json' },
-    });
+    if (m) return env.ROOMS.get(env.ROOMS.idFromName(m[1].toUpperCase())).fetch(request);
+    return new Response(JSON.stringify({ ok: false, message: 'Not found' }), { status: 404, headers: { ...CORS, 'Content-Type': 'application/json' } });
   },
 };

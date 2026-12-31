@@ -5,6 +5,7 @@ import { getBest } from '../lib/sfx.js';
 import { randomRoomCode } from '../lib/profile.js';
 
 const SOLO_GAMES = [
+  { to: '/bagchal', title: 'Bagchal (बाघचाल)', tag: 'Strategy · 1P/2P', color: 'bg-amber-600', badge: '🐯', desc: 'Traditional Nepal 5×5 Tigers & Goats vs Minimax AI (Easy/Med/Hard) or 2P local.', bestKey: 'bagchal', bestLabel: () => 'AI + 2P' },
   { to: '/2048', title: '2048 Classic', tag: 'Puzzle', color: 'bg-orange-500', badge: '2048', desc: 'Slide & merge tiles with 1-step Undo and swipe support.', bestKey: '2048', bestLabel: (v) => (v ? `Best: ${v.toLocaleString()}` : 'Play') },
   { to: '/block-drop', title: 'Block Drop', tag: 'Arcade', color: 'bg-amber-400 text-zinc-950', badge: 'DROP', desc: '10×20 falling blocks with ghost piece, next preview & hard drop.', bestKey: 'blockdrop', bestLabel: (v) => (v ? `Best: ${v.toLocaleString()}` : 'Play') },
   { to: '/minesweeper', title: 'Minesweeper Pro', tag: 'Logic', color: 'bg-emerald-500', badge: 'MINE', desc: 'Safe first click, 3 sizes & mobile Flag mode.', bestKey: 'mine_easy', bestLabel: (v) => (v ? `Easy: ${v}s` : 'Play') },
@@ -71,21 +72,28 @@ export default function Home() {
       {/* Party Games Preview Strip */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="font-display text-2xl font-bold">Inside Every Room (5 Party Games)</h2>
+          <h2 className="font-display text-2xl font-bold">Inside Every Room (13 Live Games · Up to 30 Players)</h2>
           <button type="button" onClick={createRoom} className="text-xs font-bold text-orange-600 hover:underline">Start a room →</button>
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
           {[
+            ['⌨️', 'Typing Race', 'WPM Nitro'],
+            ['🔫', 'Arena Blaster', '2D Shooter'],
+            ['🏎️', 'Nitro Dash', 'Banana race'],
+            ['💪', 'Tug-of-War', 'Red vs Blue'],
+            ['🕵️', 'Impostor', '3+ players'],
+            ['💣', 'Bomb Pass', 'Hot potato'],
+            ['🚨', 'Buzzer Blitz', 'Live buzzer'],
             ['🎨', 'Draw & Guess', 'Live canvas'],
             ['🧠', 'Trivia Sprint', 'Speed quiz'],
             ['⚡', 'Reaction Duel', 'ms race'],
-            ['❌', 'Tic-Tac-Toe', '1v1 + fans'],
             ['✂️', 'RPS Showdown', 'All players'],
+            ['🐯', 'Bagchal 1v1', 'Smart filter'],
           ].map(([em, title, sub]) => (
-            <button key={title} type="button" onClick={createRoom} className="rounded-2xl border border-black/10 bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-orange-400">
+            <button key={title} type="button" onClick={createRoom} className="rounded-2xl border border-black/10 bg-white p-3.5 text-left transition hover:-translate-y-0.5 hover:border-orange-400">
               <div className="text-2xl">{em}</div>
-              <div className="mt-2 text-xs font-bold text-[#18181b]">{title}</div>
-              <div className="text-[11px] text-zinc-500">{sub}</div>
+              <div className="mt-1.5 text-xs font-bold text-[#18181b]">{title}</div>
+              <div className="text-[10.5px] text-zinc-500">{sub}</div>
             </button>
           ))}
         </div>
@@ -93,7 +101,7 @@ export default function Home() {
 
       {/* Solo Classics */}
       <section className="space-y-4">
-        <h2 className="font-display text-2xl font-bold">Single-Player Classics (6 Games)</h2>
+        <h2 className="font-display text-2xl font-bold">Single-Player &amp; Local (7 Games)</h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {SOLO_GAMES.map((g) => {
             const best = getBest(g.bestKey);
