@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const BASE = 'https://play.dahalsandesh.com.np';
-const ROUTES = ['/', '/bagchal', '/connect-four', '/block-drop', '/brick-breaker', '/space-defender', '/retro-pong', '/snake', '/2048', '/pulse-memory', '/minesweeper', '/memory', '/wordle'];
+const ROUTES = ['/', '/bagchal', '/connect-four', '/tic-tac-toe', '/block-drop', '/brick-breaker', '/space-defender', '/retro-pong', '/snake', '/flappy', '/dino-run', '/road-hop', '/meteor-drift', '/whack', '/2048', '/pulse-memory', '/minesweeper', '/memory', '/wordle'];
 const pub = path.resolve('public');
 fs.mkdirSync(pub, { recursive: true });
 fs.writeFileSync(

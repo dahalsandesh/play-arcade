@@ -11,8 +11,14 @@ const SOLO_GAMES = [
   { to: '/space-defender', title: 'Space Defender', cat: 'retro', img: '/games/space-defender.webp', badge: 'CRT', bestKey: 'defender' },
   { to: '/retro-pong', title: 'Retro Pong', cat: 'retro', img: '/games/retro-pong.webp', badge: '2P', bestKey: 'pong_rally' },
   { to: '/snake', title: 'Snake Turbo', cat: 'retro', img: '/games/snake.webp', badge: 'CRT', bestKey: 'snake' },
+  { to: '/flappy', title: 'Flappy Retro', cat: 'retro', img: '/games/flappy.svg', badge: 'CRT', bestKey: 'flappy' },
+  { to: '/dino-run', title: 'CRT Dash', cat: 'retro', img: '/games/dino-run.svg', badge: 'CRT', bestKey: 'dinorun' },
+  { to: '/road-hop', title: 'Road Hop', cat: 'retro', img: '/games/road-hop.svg', badge: 'CRT', bestKey: 'roadhop' },
+  { to: '/meteor-drift', title: 'Meteor Drift', cat: 'retro', img: '/games/meteor-drift.svg', badge: 'CRT', bestKey: 'meteor' },
+  { to: '/whack', title: 'Whack Retro', cat: 'retro', img: '/games/whack.svg', badge: '30s', bestKey: 'whack' },
   { to: '/bagchal', title: 'Bagchal', cat: 'strategy', img: '/games/bagchal.webp', badge: 'AI', bestKey: 'bagchal' },
   { to: '/connect-four', title: 'Connect Four', cat: 'strategy', img: '/games/connect-four.webp', badge: 'AI', bestKey: 'c4' },
+  { to: '/tic-tac-toe', title: 'Tic-Tac-Toe', cat: 'strategy', img: '/games/tic-tac-toe.svg', badge: 'AI', bestKey: 'ttt_draws' },
   { to: '/2048', title: '2048', cat: 'puzzle', img: '/games/2048.webp', badge: 'CRT', bestKey: '2048' },
   { to: '/wordle', title: 'Wordle', cat: 'puzzle', img: '/games/wordle.webp', badge: 'DAY', bestKey: 'wordle_streak' },
   { to: '/minesweeper', title: 'Minesweeper', cat: 'puzzle', img: '/games/minesweeper.webp', badge: '', bestKey: 'mine_easy' },
@@ -21,19 +27,19 @@ const SOLO_GAMES = [
 ];
 
 const MULTI_GAMES = [
-  { id: 'typing', title: 'Typing Race', emoji: '⌨️', tag: 'Desktop', bg: 'from-slate-800 to-zinc-900', desktopOnly: true },
-  { id: 'arena', title: 'Arena Blaster', emoji: '🔫', tag: '20P', bg: 'from-orange-950 to-zinc-900' },
-  { id: 'rush', title: 'Nitro Dash', emoji: '🏎️', tag: '30P', bg: 'from-amber-950 to-zinc-900' },
-  { id: 'tug', title: 'Tug-of-War', emoji: '💪', tag: 'Teams', bg: 'from-rose-950 to-zinc-900' },
-  { id: 'impostor', title: 'Impostor', emoji: '🕵️', tag: '3+', bg: 'from-indigo-950 to-zinc-900' },
-  { id: 'bomb', title: 'Bomb Pass', emoji: '💣', tag: '20P', bg: 'from-red-950 to-zinc-900' },
-  { id: 'buzzer', title: 'Buzzer Blitz', emoji: '🚨', tag: '30P', bg: 'from-yellow-950 to-zinc-900' },
-  { id: 'draw', title: 'Draw & Guess', emoji: '🎨', tag: '20P', bg: 'from-teal-950 to-zinc-900' },
-  { id: 'trivia', title: 'Trivia Sprint', emoji: '🧠', tag: '30P', bg: 'from-emerald-950 to-zinc-900' },
-  { id: 'reaction', title: 'Reaction Duel', emoji: '⚡', tag: '30P', bg: 'from-cyan-950 to-zinc-900' },
-  { id: 'rps', title: 'RPS Showdown', emoji: '✂️', tag: '30P', bg: 'from-violet-950 to-zinc-900' },
-  { id: 'bagchal', title: 'Bagchal 1v1', emoji: '🐯', tag: '2P', bg: 'from-amber-900 to-stone-900' },
-  { id: 'ttt', title: 'Tic-Tac-Toe', emoji: '❌', tag: '2P', bg: 'from-slate-700 to-zinc-900' },
+  { id: 'typing', title: 'Typing Race', img: '/games/mp-typing.svg', tag: 'Desktop', desktopOnly: true },
+  { id: 'arena', title: 'Arena Blaster', img: '/games/mp-arena.svg', tag: '20P' },
+  { id: 'rush', title: 'Nitro Dash', img: '/games/mp-rush.svg', tag: '30P' },
+  { id: 'tug', title: 'Tug-of-War', img: '/games/mp-tug.svg', tag: 'Teams' },
+  { id: 'impostor', title: 'Impostor', img: '/games/mp-impostor.svg', tag: '3+' },
+  { id: 'bomb', title: 'Bomb Pass', img: '/games/mp-bomb.svg', tag: '20P' },
+  { id: 'buzzer', title: 'Buzzer Blitz', img: '/games/mp-buzzer.svg', tag: '30P' },
+  { id: 'draw', title: 'Draw & Guess', img: '/games/mp-draw.svg', tag: '20P' },
+  { id: 'trivia', title: 'Trivia Sprint', img: '/games/mp-trivia.svg', tag: '30P' },
+  { id: 'reaction', title: 'Reaction Duel', img: '/games/mp-reaction.svg', tag: '30P' },
+  { id: 'rps', title: 'RPS Showdown', img: '/games/mp-rps.svg', tag: '30P' },
+  { id: 'bagchal', title: 'Bagchal 1v1', img: '/games/mp-bagchal.svg', tag: '2P' },
+  { id: 'ttt', title: 'Tic-Tac-Toe', img: '/games/mp-ttt.svg', tag: '2P' },
 ];
 
 const CATEGORIES = [
@@ -72,9 +78,14 @@ function SoloCube({ game }) {
 function MultiCube({ game, onLaunch }) {
   return (
     <button type="button" onClick={onLaunch} className="group block min-w-0 text-left">
-      <div className={`relative flex aspect-square flex-col items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br ${game.bg} shadow-sm transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-lg group-hover:ring-2 group-hover:ring-orange-400`}>
-        <span className="text-3xl transition duration-200 group-hover:scale-110 sm:text-4xl">{game.emoji}</span>
-        <span className="font-mono-num absolute right-1.5 top-1.5 rounded-md bg-black/55 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-orange-300">
+      <div className="relative aspect-square overflow-hidden rounded-2xl border border-black/10 bg-[#0f1714] shadow-sm transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-lg group-hover:ring-2 group-hover:ring-orange-400">
+        <img
+          src={game.img}
+          alt={game.title}
+          loading="lazy"
+          className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+        />
+        <span className="font-mono-num absolute right-1.5 top-1.5 rounded-md bg-black/75 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-orange-300 backdrop-blur-sm">
           {game.tag}
         </span>
       </div>

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+  <defs>
+    <radialGradient id="g" cx="50%" cy="48%" r="62%">
+      <stop offset="0%" stop-color="#0f2d36"/>
+      <stop offset="100%" stop-color="#071216"/>
+    </radialGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="240" height="240" fill="url(#g)"/>
+  <g opacity=".08" stroke="#6ee7b7" stroke-width="1">
+    <path d="M0 60H240M0 120H240M0 180H240M60 0V240M120 0V240M180 0V240"/>
+  </g>
+  
+    <rect x="0" y="196" width="240" height="44" fill="#183830"/>
+    <rect x="0" y="196" width="240" height="8" fill="#34d399"/>
+    <g fill="#10b981">
+      <rect x="148" y="0" width="44" height="72" rx="4"/>
+      <rect x="142" y="60" width="56" height="16" rx="4" fill="#6ee7b7"/>
+      <rect x="148" y="142" width="44" height="54" rx="4"/>
+      <rect x="142" y="142" width="56" height="16" rx="4" fill="#6ee7b7"/>
+    </g>
+    <g filter="url(#glow)" transform="translate(86,108) rotate(-14)">
+      <rect x="-28" y="-22" width="56" height="44" rx="14" fill="#facc15"/>
+      <rect x="20" y="-4" width="18" height="14" rx="5" fill="#fb923c"/>
+      <circle cx="12" cy="-8" r="9" fill="#fff"/>
+      <circle cx="15" cy="-8" r="4" fill="#091518"/>
+      <ellipse cx="-10" cy="4" rx="14" ry="9" fill="#fde68a"/>
+    </g>
+    <circle cx="52" cy="126" r="5" fill="#fef08a" opacity=".7"/>
+    <circle cx="38" cy="134" r="3" fill="#fef08a" opacity=".45"/>
+  
+</svg>

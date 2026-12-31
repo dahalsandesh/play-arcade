@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+  <defs>
+    <radialGradient id="g" cx="50%" cy="48%" r="62%">
+      <stop offset="0%" stop-color="#152b21"/>
+      <stop offset="100%" stop-color="#09110d"/>
+    </radialGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="240" height="240" fill="url(#g)"/>
+  <g opacity=".08" stroke="#6ee7b7" stroke-width="1">
+    <path d="M0 60H240M0 120H240M0 180H240M60 0V240M120 0V240M180 0V240"/>
+  </g>
+  
+    <line x1="20" y1="184" x2="220" y2="184" stroke="#4ade80" stroke-width="5" stroke-linecap="round"/>
+    <g filter="url(#glow)" fill="#4ade80">
+      <path d="M52 132h40v28h-10v24h-12v-14h-8v14h-10v-28h-14v-14h14z"/>
+      <rect x="74" y="96" width="38" height="32" rx="4"/>
+      <rect x="92" y="106" width="7" height="7" fill="#09110d"/>
+      <rect x="164" y="128" width="14" height="56" rx="4"/>
+      <rect x="150" y="142" width="14" height="10" rx="3"/>
+      <rect x="150" y="130" width="10" height="22" rx="3"/>
+      <rect x="178" y="148" width="14" height="10" rx="3"/>
+      <rect x="182" y="134" width="10" height="22" rx="3"/>
+    </g>
+    <path d="M138 68l16-10 14 10-14 4z" fill="#facc15" filter="url(#glow)"/>
+  
+</svg>

@@ -3,11 +3,17 @@
   <url><loc>https://play.dahalsandesh.com.np/</loc><changefreq>monthly</changefreq><priority>1.0</priority></url>
   <url><loc>https://play.dahalsandesh.com.np/bagchal</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
   <url><loc>https://play.dahalsandesh.com.np/connect-four</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://play.dahalsandesh.com.np/tic-tac-toe</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
   <url><loc>https://play.dahalsandesh.com.np/block-drop</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
   <url><loc>https://play.dahalsandesh.com.np/brick-breaker</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
   <url><loc>https://play.dahalsandesh.com.np/space-defender</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
   <url><loc>https://play.dahalsandesh.com.np/retro-pong</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
   <url><loc>https://play.dahalsandesh.com.np/snake</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://play.dahalsandesh.com.np/flappy</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://play.dahalsandesh.com.np/dino-run</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://play.dahalsandesh.com.np/road-hop</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://play.dahalsandesh.com.np/meteor-drift</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://play.dahalsandesh.com.np/whack</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
   <url><loc>https://play.dahalsandesh.com.np/2048</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
   <url><loc>https://play.dahalsandesh.com.np/pulse-memory</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
   <url><loc>https://play.dahalsandesh.com.np/minesweeper</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>

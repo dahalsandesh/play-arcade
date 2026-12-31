@@ -17,6 +17,12 @@ import GamePulse from './games/GamePulse.jsx';
 import GameBrickBreaker from './games/GameBrickBreaker.jsx';
 import GameRetroPong from './games/GameRetroPong.jsx';
 import GameSpaceDefender from './games/GameSpaceDefender.jsx';
+import GameTicTacToe from './games/GameTicTacToe.jsx';
+import GameFlappy from './games/GameFlappy.jsx';
+import GameDinoRun from './games/GameDinoRun.jsx';
+import GameRoadHop from './games/GameRoadHop.jsx';
+import GameWhack from './games/GameWhack.jsx';
+import GameMeteor from './games/GameMeteor.jsx';
 
 const LINKS = [
   ['/bagchal', 'Bagchal'],
@@ -124,6 +130,12 @@ export default function App() {
           <Route path="/brick-breaker" element={<GameBrickBreaker />} />
           <Route path="/space-defender" element={<GameSpaceDefender />} />
           <Route path="/retro-pong" element={<GameRetroPong />} />
+          <Route path="/tic-tac-toe" element={<GameTicTacToe />} />
+          <Route path="/flappy" element={<GameFlappy />} />
+          <Route path="/dino-run" element={<GameDinoRun />} />
+          <Route path="/road-hop" element={<GameRoadHop />} />
+          <Route path="/whack" element={<GameWhack />} />
+          <Route path="/meteor-drift" element={<GameMeteor />} />
           <Route path="/minesweeper" element={<GameMinesweeper />} />
           <Route path="/snake" element={<GameSnake />} />
           <Route path="/memory" element={<GameMemory />} />
