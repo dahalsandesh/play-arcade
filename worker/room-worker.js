@@ -942,6 +942,13 @@ export class GameRoom {
       return;
     }
 
+    if (msg.type === 'suggest_game' && VALID_GAMES.has(msg.game) && msg.game !== 'lobby') {
+      this.broadcast({ type: 'game_suggested', game: msg.game, by: p.name, avatar: p.avatar, at: Date.now() });
+      this.addSystemMsg(`💡 ${p.avatar} ${p.name} suggested ${msg.game.toUpperCase()}!`);
+      this.broadcastState();
+      return;
+    }
+
     if (msg.type === 'reset_scores' && pid === this.hostId) {
       for (const pl of this.players.values()) { pl.score = 0; pl.wins = 0; }
       this.broadcastState();
