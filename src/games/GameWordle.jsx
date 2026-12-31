@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Delete, RotateCcw } from 'lucide-react';
+import { Check, Delete, RotateCcw, Share2 } from 'lucide-react';
 import { getBest, setBest, sfx } from '../lib/sfx.js';
 
 const WORDS = [
@@ -14,6 +14,9 @@ const WORDS = [
 ];
 
 const KB = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
+const EPOCH_DAY = Math.floor(Date.UTC(2026, 0, 1) / 86400000);
+const todayNum = () => Math.max(1, Math.floor(Date.now() / 86400000) - EPOCH_DAY + 1);
+const dailyWord = () => WORDS[(todayNum() * 37) % WORDS.length];
 const pickWord = () => WORDS[Math.floor(Math.random() * WORDS.length)];
 
 function scoreGuess(guess, target) {
@@ -31,22 +34,37 @@ function scoreGuess(guess, target) {
 }
 
 export default function GameWordle() {
-  const [target, setTarget] = useState(pickWord);
+  const [mode, setMode] = useState('daily'); // daily | practice
+  const [target, setTarget] = useState(dailyWord);
   const [guesses, setGuesses] = useState([]);
   const [curr, setCurr] = useState('');
   const [status, setStatus] = useState('playing'); // playing | won | lost
   const [streak, setStreak] = useState(0);
   const [bestStreak, setBestStreak] = useState(() => getBest('wordle_streak'));
   const [msg, setMsg] = useState('');
+  const [shared, setShared] = useState(false);
 
   useEffect(() => { document.title = 'Wordle Lite — Play Arcade'; }, []);
 
-  const reset = () => {
-    setTarget(pickWord());
+  const reset = (nextMode = mode) => {
+    setMode(nextMode);
+    setTarget(nextMode === 'daily' ? dailyWord() : pickWord());
     setGuesses([]);
     setCurr('');
     setStatus('playing');
     setMsg('');
+    setShared(false);
+  };
+
+  const shareResult = async () => {
+    const grid = guesses.map((g) => g.res.map((r) => (r === 'hit' ? '🟩' : r === 'near' ? '🟨' : '⬛')).join('')).join('\n');
+    const score = status === 'won' ? `${guesses.length}/6` : 'X/6';
+    const label = mode === 'daily' ? `Wordle Daily #${todayNum()}` : 'Wordle Practice';
+    try {
+      await navigator.clipboard.writeText(`${label} ${score}\n\n${grid}\n\nhttps://play.dahalsandesh.com.np/wordle`);
+      setShared(true);
+      setTimeout(() => setShared(false), 1800);
+    } catch { /* ignore */ }
   };
 
   const submit = useCallback(() => {
@@ -114,9 +132,16 @@ export default function GameWordle() {
         <button type="button" onClick={reset} className="inline-flex items-center gap-1.5 rounded-full bg-[#18181b] px-3.5 py-1.5 text-xs font-bold text-white"><RotateCcw size={13} /> New</button>
       </div>
 
-      <div className="flex gap-2 font-mono-num text-xs">
-        <span className="rounded-full bg-white px-3 py-1 font-bold border border-black/10">Streak: {streak}</span>
-        <span className="rounded-full bg-amber-50 px-3 py-1 font-bold text-amber-800">Best: {bestStreak}</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex gap-1">
+          {[['daily', `Daily #${todayNum()}`], ['practice', 'Unlimited']].map(([k, l]) => (
+            <button key={k} type="button" onClick={() => reset(k)} className={`rounded-full px-3 py-1 font-bold ${mode === k ? 'bg-[#18181b] text-white' : 'border border-black/10 bg-white text-zinc-700'}`}>{l}</button>
+          ))}
+        </div>
+        <div className="flex gap-1.5 font-mono-num">
+          <span className="rounded-full border border-black/10 bg-white px-2.5 py-1 font-bold">🔥 {streak}</span>
+          <span className="rounded-full bg-amber-50 px-2.5 py-1 font-bold text-amber-800">Best {bestStreak}</span>
+        </div>
       </div>
 
       <div className="space-y-1.5">
@@ -140,8 +165,14 @@ export default function GameWordle() {
       </div>
 
       {(msg || status !== 'playing') && (
-        <div className={`rounded-xl px-4 py-2.5 text-center text-xs font-bold ${status === 'won' ? 'bg-emerald-100 text-emerald-900' : status === 'lost' ? 'bg-rose-100 text-rose-900' : 'bg-zinc-200 text-zinc-800'}`}>
-          {status === 'won' ? `Solved! It was ${target}.` : status === 'lost' ? `Out of tries — word was ${target}.` : msg}
+        <div className={`space-y-2 rounded-xl px-4 py-2.5 text-center text-xs font-bold ${status === 'won' ? 'bg-emerald-100 text-emerald-900' : status === 'lost' ? 'bg-rose-100 text-rose-900' : 'bg-zinc-200 text-zinc-800'}`}>
+          <div>{status === 'won' ? `Solved! It was ${target}.` : status === 'lost' ? `Out of tries — word was ${target}.` : msg}</div>
+          {status !== 'playing' && (
+            <button type="button" onClick={shareResult} className="inline-flex items-center gap-1 rounded-full bg-[#18181b] px-3.5 py-1 text-[11px] font-bold text-white">
+              {shared ? <Check size={12} className="text-emerald-400" /> : <Share2 size={12} />}
+              {shared ? 'Copied Grid!' : 'Share Emoji Grid'}
+            </button>
+          )}
         </div>
       )}
 
