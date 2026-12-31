@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { RotateCcw } from 'lucide-react';
+import { RotateCcw, Undo2 } from 'lucide-react';
 import { INITIAL_BAGCHAL, applyMove, getLegalMoves, getNeighbors, pickAiMove } from '../lib/bagchal.js';
 import { sfx } from '../lib/sfx.js';
 
@@ -63,6 +63,7 @@ export default function GameBagchal() {
   const [difficulty, setDifficulty] = useState('medium'); // easy | medium | hard
   const [humanSide, setHumanSide] = useState('G'); // G | T
   const [state, setState] = useState(INITIAL_BAGCHAL);
+  const [history, setHistory] = useState([]);
   const [selected, setSelected] = useState(null);
   const [thinking, setThinking] = useState(false);
 
@@ -77,8 +78,18 @@ export default function GameBagchal() {
 
   const reset = () => {
     setState(INITIAL_BAGCHAL());
+    setHistory([]);
     setSelected(null);
     setThinking(false);
+  };
+
+  const undo = () => {
+    if (thinking || history.length === 0) return;
+    const steps = mode === 'ai' && history.length >= 2 && state.turn === humanSide ? 2 : 1;
+    const idx = Math.max(0, history.length - steps);
+    setState(history[idx]);
+    setHistory((h) => h.slice(0, idx));
+    setSelected(null);
   };
 
   // Trigger Minimax AI when it's the computer's turn
@@ -88,6 +99,7 @@ export default function GameBagchal() {
     const id = setTimeout(() => {
       const m = pickAiMove(state, difficulty);
       if (m) {
+        setHistory((h) => [...h, state]);
         setState((curr) => applyMove(curr, m));
         if (m.type === 'capture') sfx.drop(); else sfx.move();
       }
@@ -106,6 +118,7 @@ export default function GameBagchal() {
       const m = legal.find((x) => x.type === 'place' && x.to === idx);
       if (m) {
         const next = applyMove(state, m);
+        setHistory((h) => [...h, state]);
         setState(next);
         sfx.move();
         if (next.winner) sfx.win();
@@ -124,6 +137,7 @@ export default function GameBagchal() {
       const m = legal.find((x) => x.from === selected && x.to === idx);
       if (m) {
         const next = applyMove(state, m);
+        setHistory((h) => [...h, state]);
         setState(next);
         setSelected(null);
         if (m.type === 'capture') sfx.score(); else sfx.move();
@@ -139,7 +153,18 @@ export default function GameBagchal() {
           <h1 className="font-display text-3xl font-bold">Bagchal (बाघचाल)</h1>
           <p className="text-xs text-zinc-500">Traditional 5×5 Tigers &amp; Goats · Minimax AI</p>
         </div>
-        <button type="button" onClick={reset} className="inline-flex items-center gap-1.5 rounded-full bg-[#18181b] px-4 py-1.5 text-xs font-bold text-white"><RotateCcw size={13} /> Reset</button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={undo}
+            disabled={thinking || history.length === 0}
+            className="inline-flex items-center gap-1 rounded-full border border-black/15 bg-white px-3 py-1.5 text-xs font-bold text-[#18181b] disabled:opacity-35"
+            title="Undo last move"
+          >
+            <Undo2 size={13} /> Undo
+          </button>
+          <button type="button" onClick={reset} className="inline-flex items-center gap-1.5 rounded-full bg-[#18181b] px-3.5 py-1.5 text-xs font-bold text-white"><RotateCcw size={13} /> Reset</button>
+        </div>
       </div>
 
       {/* Controls */}

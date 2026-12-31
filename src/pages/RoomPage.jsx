@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Check, Copy, Crown, LogOut, Send, Users } from 'lucide-react';
+import { Check, Copy, Crown, LogOut, Pencil, Send, Users } from 'lucide-react';
 import { API_WS_BASE, AVATARS, getProfile, saveProfile } from '../lib/profile.js';
 import { DrawGame, ReactionGame, RpsGame, TriviaGame, TttGame } from '../games/MultiGames.jsx';
 import {
@@ -47,6 +47,7 @@ export default function RoomPage() {
   const [copied, setCopied] = useState(false);
   const [bursts, setBursts] = useState([]);
   const [showAllGames, setShowAllGames] = useState(false);
+  const [editingProfile, setEditingProfile] = useState(false);
 
   const wsRef = useRef(null);
   const strokesRef = useRef([]);
@@ -112,6 +113,7 @@ export default function RoomPage() {
     const saved = saveProfile({ name: clean.slice(0, 20), avatar: avatarInput });
     setProfile(saved);
     setJoined(true);
+    setEditingProfile(false);
   };
 
   const copyInvite = async () => {
@@ -193,9 +195,41 @@ export default function RoomPage() {
           {isHost && room?.game !== 'lobby' && (
             <button type="button" onClick={() => send({ type: 'select_game', game: 'lobby' })} className="rounded-full border border-black/15 px-3 py-1.5 text-xs font-semibold">Switch Game</button>
           )}
+          <button
+            type="button"
+            onClick={() => {
+              setNameInput(profile.name || '');
+              setAvatarInput(profile.avatar || '😀');
+              setEditingProfile((v) => !v);
+            }}
+            className="inline-flex items-center gap-1 rounded-full border border-black/15 px-3 py-1.5 text-xs font-semibold text-zinc-700"
+            title="Edit name & avatar"
+          >
+            <Pencil size={12} /> <span className="hidden sm:inline">{profile.avatar}</span>
+          </button>
           <Link to="/" className="inline-flex items-center gap-1 rounded-full border border-black/15 px-3 py-1.5 text-xs font-semibold text-zinc-600"><LogOut size={12} /> Leave</Link>
         </div>
       </div>
+
+      {editingProfile && (
+        <form onSubmit={enterRoom} className="flex flex-wrap items-center gap-3 rounded-2xl border border-black/10 bg-white p-3.5 text-xs">
+          <input
+            value={nameInput}
+            onChange={(e) => setNameInput(e.target.value)}
+            maxLength={20}
+            placeholder="Display name"
+            className="h-9 w-40 rounded-lg border border-black/15 px-2.5 text-base sm:text-xs"
+          />
+          <div className="flex flex-wrap gap-1">
+            {AVATARS.slice(0, 12).map((av) => (
+              <button key={av} type="button" onClick={() => setAvatarInput(av)} className={`flex h-8 w-8 items-center justify-center rounded-lg text-base ${avatarInput === av ? 'bg-[#18181b] ring-2 ring-orange-400' : 'bg-zinc-100'}`}>
+                {av}
+              </button>
+            ))}
+          </div>
+          <button type="submit" disabled={!nameInput.trim()} className="rounded-lg bg-[#18181b] px-3.5 py-2 font-bold text-white disabled:opacity-40">Save</button>
+        </form>
+      )}
 
       {/* Reaction Toast */}
       {bursts.length > 0 && (

@@ -65,6 +65,26 @@ export function TypingRaceGame({ room, pid, send }) {
         </div>
       </div>
 
+      {(gs.finishOrder || []).length > 0 && (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs">
+          <div className="mb-1.5 flex items-center gap-1.5 font-bold uppercase tracking-wider text-amber-900">
+            <Trophy size={13} /> Round Podium
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {gs.finishOrder.slice(0, 3).map((id, i) => {
+              const p = room.players.find((x) => x.id === id);
+              if (!p) return null;
+              return (
+                <span key={id} className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 font-bold text-zinc-900 ring-1 ring-amber-200">
+                  {['🥇', '🥈', '🥉'][i]} {p.avatar} {p.name}
+                  {gs.progress?.[id]?.wpm ? <span className="font-mono-num text-emerald-700">{gs.progress[id].wpm} WPM</span> : null}
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <div className="rounded-2xl border border-black/10 bg-white p-5 space-y-3">
         <div className="font-mono-num text-sm leading-relaxed select-none sm:text-base">
           {prompt.split('').map((ch, i) => {
@@ -281,6 +301,25 @@ export function NitroRushGame({ room, pid, send }) {
           );
         })}
       </div>
+      {(gs.finishOrder || []).length > 0 && (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs">
+          <div className="mb-1.5 flex items-center gap-1.5 font-bold uppercase tracking-wider text-amber-900">
+            <Trophy size={13} /> Finish Podium
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {gs.finishOrder.slice(0, 3).map((id, i) => {
+              const p = room.players.find((x) => x.id === id);
+              if (!p) return null;
+              return (
+                <span key={id} className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 font-bold text-zinc-900 ring-1 ring-amber-200">
+                  {['🥇', '🥈', '🥉'][i]} {p.avatar} {p.name}
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-3">
         <button type="button" disabled={myStun || gs.phase !== 'racing'} onClick={() => { sfx.move(); send({ type: 'rush_tap' }); }} className="flex h-20 touch-manipulation select-none items-center justify-center gap-2 rounded-2xl bg-orange-500 text-lg font-extrabold text-white shadow-lg active:scale-95 disabled:opacity-50">
           <Flame size={22} /> {myStun ? 'SLIPPED!' : 'BOOST!'}
