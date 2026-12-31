@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, Copy, Heart, MessageCircleHeart } from 'lucide-react';
 import { sfx } from '../lib/sfx.js';
+import CustomPromptBox from '../components/CustomPromptBox.jsx';
 
 // === 1. WHO IS MORE? (Viral TikTok / IG Couple Pointing Challenge!) ===
 export function WhoIsMoreGame({ room, pid, send }) {
@@ -88,6 +89,8 @@ export function WhoIsMoreGame({ room, pid, send }) {
           )}
         </div>
       </div>
+
+      <CustomPromptBox game="whois" placeholder="e.g. Who finishes all the momo first?" send={send} />
     </div>
   );
 }
@@ -175,6 +178,8 @@ export function FinishSentenceGame({ room, pid, send }) {
           </button>
         </div>
       )}
+
+      <CustomPromptBox game="finish" placeholder="e.g. Our secret late-night snack spot is ___" send={send} />
     </div>
   );
 }

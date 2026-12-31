@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, Copy, Heart, RotateCcw, Sparkles, Trophy, Zap } from 'lucide-react';
 import { sfx } from '../lib/sfx.js';
+import CustomPromptBox from '../components/CustomPromptBox.jsx';
 
 // === 1. WOULD YOU RATHER? (Couple & Friends Mode) ===
 export function WouldYouRatherGame({ room, pid, send }) {
@@ -94,6 +95,8 @@ export function WouldYouRatherGame({ room, pid, send }) {
           )}
         </div>
       </div>
+
+      <CustomPromptBox game="wyr" mode="pair" send={send} />
     </div>
   );
 }
@@ -388,6 +391,8 @@ export function MostLikelyGame({ room, pid, send }) {
           )}
         </div>
       </div>
+
+      <CustomPromptBox game="likely" placeholder="e.g. Most likely to push to main on Friday?" send={send} />
     </div>
   );
 }

@@ -796,9 +796,10 @@ export class GameRoom {
     }
 
     if (game === 'likely') {
+      const deck = shuffle(LIKELY_PROMPTS);
       this.gameState = {
         idx: 0, phase: 'voting', votes: {},
-        prompt: LIKELY_PROMPTS[0], deck: shuffle(LIKELY_PROMPTS),
+        prompt: deck[0], deck, total: deck.length,
       };
       this.addSystemMsg('👀 Most Likely To started!');
       this.broadcastState();
@@ -945,6 +946,38 @@ export class GameRoom {
     if (msg.type === 'suggest_game' && VALID_GAMES.has(msg.game) && msg.game !== 'lobby') {
       this.broadcast({ type: 'game_suggested', game: msg.game, by: p.name, avatar: p.avatar, at: Date.now() });
       this.addSystemMsg(`💡 ${p.avatar} ${p.name} suggested ${msg.game.toUpperCase()}!`);
+      this.broadcastState();
+      return;
+    }
+
+    if (msg.type === 'custom_prompt' && ['wyr', 'whois', 'finish', 'likely'].includes(this.game)) {
+      const gs = this.gameState;
+      const playNow = Boolean(msg.playNow);
+      if (this.game === 'wyr') {
+        const a = String(msg.a || '').trim().slice(0, 75);
+        const b = String(msg.b || '').trim().slice(0, 75);
+        if (!a || !b) return;
+        if (!Array.isArray(gs.deck)) gs.deck = shuffle(WYR_DECKS[gs.mode || 'couples']);
+        const insertAt = Math.min(gs.deck.length, (gs.idx || 0) + 1);
+        gs.deck.splice(insertAt, 0, [a, b]);
+        gs.total = gs.deck.length;
+        if (playNow) { gs.idx = insertAt; gs.pair = [a, b]; gs.votes = {}; gs.phase = 'voting'; }
+      } else {
+        const text = String(msg.text || '').trim().slice(0, 95);
+        if (!text) return;
+        if (!Array.isArray(gs.deck)) gs.deck = [];
+        const insertAt = Math.min(gs.deck.length, (gs.idx || 0) + 1);
+        gs.deck.splice(insertAt, 0, text);
+        gs.total = gs.deck.length;
+        if (playNow) {
+          gs.idx = insertAt;
+          gs.prompt = text;
+          if (this.game === 'whois') { gs.votes = {}; gs.phase = 'voting'; }
+          if (this.game === 'likely') { gs.votes = {}; gs.phase = 'voting'; }
+          if (this.game === 'finish') { gs.answers = {}; gs.phase = 'writing'; gs.round = (gs.round || 1) + 1; }
+        }
+      }
+      this.addSystemMsg(`✍️ ${p.avatar} ${p.name} added a custom question!`);
       this.broadcastState();
       return;
     }
