@@ -22,8 +22,10 @@ import {
   StroopGame,
   TargetBlitzGame,
 } from '../games/PartyGamesMore.jsx';
+import GameRoadRash from '../games/GameRoadRash.jsx';
 
 const ALL_ROOM_GAMES = [
+  { id: 'rash', title: 'Nitro Rash', img: '/games/mp-rash.svg', min: 1, max: 20, tag: '20P' },
   { id: 'typing', title: 'Typing Race', img: '/games/mp-typing.svg', min: 1, max: 30, tag: 'PC', desktopOnly: true },
   { id: 'arena', title: 'Arena Blaster', img: '/games/mp-arena.svg', min: 1, max: 20, tag: '20P' },
   { id: 'rush', title: 'Nitro Dash', img: '/games/mp-rush.svg', min: 1, max: 30, tag: '30P' },
@@ -108,6 +110,10 @@ export default function RoomPage() {
           window.dispatchEvent(new CustomEvent('arcade:arena_sync', { detail: msg }));
         } else if (msg.type === 'arena_shot') {
           window.dispatchEvent(new CustomEvent('arcade:arena_shot', { detail: msg.shot }));
+        } else if (msg.type === 'rash_pos') {
+          window.dispatchEvent(new CustomEvent('arcade:rash_pos', { detail: msg }));
+        } else if (msg.type === 'rash_hit') {
+          window.dispatchEvent(new CustomEvent('arcade:rash_hit', { detail: msg }));
         } else if (msg.type === 'burst') {
           const id = `${Date.now()}-${Math.random()}`;
           setBursts((prev) => [...prev.slice(-6), { id, emoji: msg.emoji, name: msg.name }]);
@@ -322,6 +328,7 @@ export default function RoomPage() {
             </div>
           )}
 
+          {room?.game === 'rash' && <GameRoadRash room={room} pid={profile.id} send={send} />}
           {room?.game === 'typing' && <TypingRaceGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'arena' && <ArenaShooterGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'rush' && <NitroRushGame room={room} pid={profile.id} send={send} />}

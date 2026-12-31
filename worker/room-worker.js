@@ -213,7 +213,7 @@ const ARENA_COLORS = ['#f97316', '#3b82f6', '#10b981', '#ec4899', '#eab308', '#a
 const VALID_GAMES = new Set([
   'lobby', 'typing', 'arena', 'rush', 'tug', 'impostor', 'bomb', 'buzzer',
   'draw', 'trivia', 'reaction', 'rps', 'ttt', 'bagchal',
-  'emoji', 'highlow', 'stroop', 'targets', 'mduel',
+  'emoji', 'highlow', 'stroop', 'targets', 'mduel', 'rash',
 ]);
 
 const randFrom = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -451,6 +451,35 @@ export class GameRoom {
 
     if (game === 'targets') {
       this.spawnNextTarget({});
+      return;
+    }
+
+    if (game === 'rash') {
+      const racers = {};
+      online.forEach((p, i) => {
+        racers[p.id] = {
+          dist: 0,
+          lane: ((i % 5) - 2) * 0.36, // -0.72 .. +0.72 across road width
+          speed: 0,
+          hp: 100,
+          kos: 0,
+          stunUntil: 0,
+          attack: null, // 'punch' | 'kick'
+          attackUntil: 0,
+          color: ARENA_COLORS[i % ARENA_COLORS.length],
+        };
+      });
+      this.gameState = {
+        phase: 'racing',
+        trackLen: 4200,
+        seed: Math.floor(Math.random() * 99999),
+        racers,
+        finishOrder: [],
+        lastEvent: 'RACE ON! Punch & kick nearby riders!',
+        round: (this.gameState.round || 0) + 1,
+      };
+      this.addSystemMsg('🏍️ Nitro Rash started! Punch & kick rivals to the finish!');
+      this.broadcastState();
       return;
     }
 
@@ -749,6 +778,121 @@ export class GameRoom {
         }
       } else if (msg.type === 'target_next') {
         this.startGame('targets');
+      }
+      return;
+    }
+
+    // --- NITRO RASH (Multiplayer Motorcycle Combat Racer!) ---
+    if (this.game === 'rash') {
+      const gs = this.gameState;
+      if (!gs.racers[pid]) {
+        gs.racers[pid] = {
+          dist: 0, lane: 0, speed: 0, hp: 100, kos: 0,
+          stunUntil: 0, attack: null, attackUntil: 0,
+          color: randFrom(ARENA_COLORS),
+        };
+      }
+      const me = gs.racers[pid];
+      if (msg.type === 'rash_sync') {
+        me.dist = Math.max(0, Math.min(gs.trackLen + 200, Number(msg.dist) || me.dist));
+        me.lane = Math.max(-0.95, Math.min(0.95, Number(msg.lane) || 0));
+        me.speed = Math.max(0, Math.min(260, Number(msg.speed) || 0));
+        if (me.hp <= 0 && Date.now() > me.stunUntil) me.hp = 100;
+        if (me.dist >= gs.trackLen && !gs.finishOrder.includes(pid)) {
+          gs.finishOrder.push(pid);
+          const rank = gs.finishOrder.length;
+          p.score += rank === 1 ? 150 : rank === 2 ? 100 : rank === 3 ? 65 : 35;
+          if (rank === 1) p.wins += 1;
+          gs.lastEvent = `🏁 ${p.name} crossed #${rank}!`;
+          this.addSystemMsg(gs.lastEvent);
+          if (gs.finishOrder.length >= Math.max(1, Math.min(3, this.connectedPlayers().length))) {
+            gs.phase = 'done';
+          }
+          this.broadcastState();
+        } else {
+          this.broadcast({
+            type: 'rash_pos',
+            id: pid,
+            dist: me.dist,
+            lane: me.lane,
+            speed: me.speed,
+            hp: me.hp,
+            kos: me.kos,
+            stunUntil: me.stunUntil,
+            attack: me.attackUntil > Date.now() ? me.attack : null,
+            color: me.color,
+          });
+        }
+      } else if (msg.type === 'rash_attack' && gs.phase === 'racing') {
+        if (Date.now() < me.stunUntil) return;
+        const kind = msg.kind === 'kick' ? 'kick' : 'punch';
+        const dir = msg.dir === 'left' ? -1 : 1; // -1 left, +1 right
+        me.attack = `${kind}_${dir < 0 ? 'l' : 'r'}`;
+        me.attackUntil = Date.now() + 340;
+        const reachDist = kind === 'kick' ? 115 : 85;
+        const reachLane = kind === 'kick' ? 0.62 : 0.45;
+        const dmg = kind === 'kick' ? 35 : 22;
+
+        let hitSomeone = false;
+        for (const [tid, other] of Object.entries(gs.racers)) {
+          if (tid === pid || Date.now() < other.stunUntil) continue;
+          const dDist = Math.abs(other.dist - me.dist);
+          const dLane = other.lane - me.lane;
+          if (dDist <= reachDist && Math.abs(dLane) <= reachLane && (dLane * dir >= -0.18)) {
+            hitSomeone = true;
+            other.hp = Math.max(0, other.hp - dmg);
+            other.lane = Math.max(-0.95, Math.min(0.95, other.lane + dir * (kind === 'kick' ? 0.42 : 0.22)));
+            other.speed = Math.max(0, other.speed - (kind === 'kick' ? 45 : 24));
+            const targetName = this.players.get(tid)?.name || 'rival';
+            if (other.hp <= 0) {
+              other.stunUntil = Date.now() + 2100;
+              other.hp = 100;
+              me.kos += 1;
+              p.score += 45;
+              gs.lastEvent = `💥 ${p.name} KO'd ${targetName}!`;
+              this.addSystemMsg(gs.lastEvent);
+            } else {
+              gs.lastEvent = `${kind === 'kick' ? '🦵' : '👊'} ${p.name} hit ${targetName}!`;
+            }
+            this.broadcast({
+              type: 'rash_hit',
+              attacker: pid,
+              target: tid,
+              kind,
+              dir,
+              hp: other.hp,
+              stunUntil: other.stunUntil,
+              lane: other.lane,
+              lastEvent: gs.lastEvent,
+            });
+            break;
+          }
+        }
+        this.broadcast({
+          type: 'rash_pos',
+          id: pid,
+          dist: me.dist,
+          lane: me.lane,
+          speed: me.speed,
+          hp: me.hp,
+          kos: me.kos,
+          stunUntil: me.stunUntil,
+          attack: me.attack,
+          color: me.color,
+        });
+        if (hitSomeone) this.broadcastState();
+      } else if (msg.type === 'rash_crash') {
+        me.hp = Math.max(0, me.hp - 28);
+        me.speed = Math.max(0, me.speed * 0.35);
+        me.stunUntil = Date.now() + 1350;
+        if (me.hp <= 0) me.hp = 100;
+        this.broadcast({
+          type: 'rash_pos',
+          id: pid, dist: me.dist, lane: me.lane, speed: me.speed,
+          hp: me.hp, kos: me.kos, stunUntil: me.stunUntil, attack: null, color: me.color,
+        });
+      } else if (msg.type === 'rash_next') {
+        this.startGame('rash');
       }
       return;
     }

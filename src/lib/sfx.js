@@ -92,6 +92,10 @@ export const sfx = {
   alienBeat: (step = 0) => tone([110, 98, 87, 82][step % 4], 65, 'square', 0.028),
   ufo: () => tone(640, 110, 'triangle', 0.045, 920),
   stageClear: () => [523, 659, 784, 659, 1046].forEach((f, i) => setTimeout(() => tone(f, 95, 'square', 0.045), i * 68)),
+  punch: () => { tone(180, 75, 'sawtooth', 0.09, 58); setTimeout(() => tone(420, 40, 'square', 0.05, 110), 18); },
+  kick: () => { tone(135, 110, 'sawtooth', 0.11, 42); setTimeout(() => tone(290, 55, 'triangle', 0.07, 72), 25); },
+  nitro: () => tone(220, 180, 'sawtooth', 0.04, 620),
+  crash: () => { tone(110, 260, 'sawtooth', 0.12, 28); setTimeout(() => tone(75, 310, 'square', 0.08, 22), 50); },
   win: () => {
     [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => tone(f, 110, 'square', 0.042), i * 62));
   },

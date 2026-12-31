@@ -27,6 +27,7 @@ const SOLO_GAMES = [
 ];
 
 const MULTI_GAMES = [
+  { id: 'rash', title: 'Nitro Rash', img: '/games/mp-rash.svg', tag: '20P' },
   { id: 'typing', title: 'Typing Race', img: '/games/mp-typing.svg', tag: 'Desktop', desktopOnly: true },
   { id: 'arena', title: 'Arena Blaster', img: '/games/mp-arena.svg', tag: '20P' },
   { id: 'rush', title: 'Nitro Dash', img: '/games/mp-rush.svg', tag: '30P' },

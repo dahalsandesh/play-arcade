@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1a0b2e"/>
+      <stop offset="52%" stop-color="#581c45"/>
+      <stop offset="100%" stop-color="#ea580c"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="100%" stop-color="#f97316"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <!-- Sunset Sky -->
+  <rect width="240" height="126" fill="url(#sky)"/>
+  <!-- Retro Striped Sun -->
+  <circle cx="120" cy="108" r="46" fill="url(#sun)"/>
+  <g fill="#581c45">
+    <rect x="65" y="102" width="110" height="3.5"/>
+    <rect x="65" y="110" width="110" height="4.5"/>
+    <rect x="65" y="119" width="110" height="6"/>
+  </g>
+  <!-- Horizon Mountains -->
+  <polygon points="0,126 38,94 74,116 112,92 150,118 192,86 240,126" fill="#180c24"/>
+  <!-- Asphalt Ground -->
+  <rect y="126" width="240" height="114" fill="#141418"/>
+  <!-- Perspective Highway -->
+  <polygon points="104,126 136,126 232,240 8,240" fill="#27272a"/>
+  <!-- Rumble Curbs -->
+  <polygon points="100,126 104,126 8,240 0,240" fill="#ef4444"/>
+  <polygon points="136,126 140,126 240,240 232,240" fill="#ef4444"/>
+  <g fill="#fef08a">
+    <polygon points="118.5,134 121.5,134 123,148 117,148"/>
+    <polygon points="116,162 124,162 126.5,186 113.5,186"/>
+    <polygon points="112,204 128,204 132,240 108,240"/>
+  </g>
+  <!-- Speed Lines -->
+  <g stroke="#38bdf8" stroke-width="2" opacity="0.45" stroke-linecap="round">
+    <line x1="22" y1="146" x2="54" y2="146"/>
+    <line x1="188" y1="158" x2="224" y2="158"/>
+    <line x1="16" y1="202" x2="48" y2="202"/>
+  </g>
+  <!-- Combat Bike Rider -->
+  <g filter="url(#glow)" transform="translate(114 166)">
+    <!-- Tire -->
+    <rect x="-11" y="18" width="22" height="32" rx="6" fill="#09090b" stroke="#3f3f46" stroke-width="2"/>
+    <!-- Exhaust Spark -->
+    <polygon points="-14,42 -26,56 -8,50" fill="#facc15"/>
+    <!-- Fairing -->
+    <polygon points="-22,22 22,22 14,-8 -14,-8" fill="#ef4444"/>
+    <rect x="-12" y="8" width="24" height="7" rx="2" fill="#fda4af"/>
+    <!-- Rider Jacket -->
+    <rect x="-18" y="-34" width="36" height="30" rx="8" fill="#18181b" stroke="#38bdf8" stroke-width="2"/>
+    <!-- Extended Kick Boot -->
+    <line x1="14" y1="-2" x2="52" y2="10" stroke="#18181b" stroke-width="11" stroke-linecap="round"/>
+    <rect x="46" y="1" width="16" height="16" rx="4" fill="#facc15"/>
+    <!-- Impact Starburst -->
+    <polygon points="68,6 76,-4 78,8 90,6 80,15 88,26 75,20 68,30 68,18 56,16 67,10" fill="#fef08a"/>
+    <!-- Helmet -->
+    <circle cx="0" cy="-46" r="14" fill="#f8fafc"/>
+    <rect x="-9" y="-50" width="18" height="6" rx="2" fill="#0f172a"/>
+  </g>
+  <!-- Subtle CRT Scanlines -->
+  <g opacity="0.09" fill="#000">
+    <rect y="0" width="240" height="2"/><rect y="20" width="240" height="2"/>
+    <rect y="40" width="240" height="2"/><rect y="60" width="240" height="2"/>
+    <rect y="80" width="240" height="2"/><rect y="100" width="240" height="2"/>
+    <rect y="120" width="240" height="2"/><rect y="140" width="240" height="2"/>
+    <rect y="160" width="240" height="2"/><rect y="180" width="240" height="2"/>
+    <rect y="200" width="240" height="2"/><rect y="220" width="240" height="2"/>
+  </g>
+</svg>
