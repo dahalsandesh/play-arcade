@@ -1,0 +1,367 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Eraser, Trophy } from 'lucide-react';
+import { sfx } from '../lib/sfx.js';
+
+export function DrawGame({ room, pid, secretWord, send, strokesRef }) {
+  const gs = room.gameState || {};
+  const isDrawer = gs.drawerId === pid;
+  const canvasRef = useRef(null);
+  const drawingRef = useRef(false);
+  const currPts = useRef([]);
+  const [color, setColor] = useState('#18181b');
+  const [size, setSize] = useState(4);
+  const [guess, setGuess] = useState('');
+  const [secsLeft, setSecsLeft] = useState(65);
+
+  const drawerName = room.players.find((p) => p.id === gs.drawerId)?.name || 'Player';
+  const alreadyGuessed = (gs.guessedIds || []).includes(pid);
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (gs.phase === 'drawing' && gs.endsAt) {
+        setSecsLeft(Math.max(0, Math.ceil((gs.endsAt - Date.now()) / 1000)));
+      }
+    }, 300);
+    return () => clearInterval(id);
+  }, [gs.phase, gs.endsAt]);
+
+  // Redraw full stroke history on room change
+  useEffect(() => {
+    const cv = canvasRef.current;
+    if (!cv) return;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    const list = gs.strokes || strokesRef.current || [];
+    for (const st of list) {
+      if (!st?.pts?.length) continue;
+      ctx.strokeStyle = st.color || '#18181b';
+      ctx.lineWidth = st.size || 4;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      st.pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.stroke();
+    }
+  }, [gs.strokes, gs.drawerId, gs.phase, strokesRef]);
+
+  // Subscribe to live stroke events attached to canvas element
+  useEffect(() => {
+    const cv = canvasRef.current;
+    if (!cv) return undefined;
+    const onStroke = (e) => {
+      const st = e.detail;
+      const ctx = cv.getContext('2d');
+      ctx.strokeStyle = st.color || '#18181b';
+      ctx.lineWidth = st.size || 4;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      st.pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.stroke();
+    };
+    const onClear = () => {
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, cv.width, cv.height);
+    };
+    window.addEventListener('arcade:stroke', onStroke);
+    window.addEventListener('arcade:clear', onClear);
+    return () => {
+      window.removeEventListener('arcade:stroke', onStroke);
+      window.removeEventListener('arcade:clear', onClear);
+    };
+  }, []);
+
+  const getPt = (e) => {
+    const cv = canvasRef.current;
+    const r = cv.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return [((clientX - r.left) / r.width) * cv.width, ((clientY - r.top) / r.height) * cv.height];
+  };
+
+  const startDraw = (e) => {
+    if (!isDrawer || gs.phase !== 'drawing') return;
+    e.preventDefault();
+    drawingRef.current = true;
+    currPts.current = [getPt(e)];
+  };
+
+  const moveDraw = (e) => {
+    if (!drawingRef.current) return;
+    e.preventDefault();
+    const pt = getPt(e);
+    const prev = currPts.current[currPts.current.length - 1];
+    currPts.current.push(pt);
+    const ctx = canvasRef.current.getContext('2d');
+    ctx.strokeStyle = color;
+    ctx.lineWidth = size;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(prev[0], prev[1]);
+    ctx.lineTo(pt[0], pt[1]);
+    ctx.stroke();
+    if (currPts.current.length >= 16) {
+      send({ type: 'draw_stroke', stroke: { color, size, pts: currPts.current } });
+      currPts.current = [pt];
+    }
+  };
+
+  const endDraw = () => {
+    if (!drawingRef.current) return;
+    drawingRef.current = false;
+    if (currPts.current.length > 1) {
+      send({ type: 'draw_stroke', stroke: { color, size, pts: currPts.current } });
+    }
+    currPts.current = [];
+  };
+
+  const sendGuess = (e) => {
+    e.preventDefault();
+    if (!guess.trim()) return;
+    send({ type: 'chat', text: guess.trim() });
+    setGuess('');
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#18181b] px-4 py-3 text-white">
+        <div className="text-sm font-bold">
+          {gs.phase === 'reveal'
+            ? `Word was: ${gs.lastWord}`
+            : isDrawer
+              ? <>Draw: <span className="text-orange-400">{secretWord || '…'}</span></>
+              : <>Guess {drawerName}’s drawing: <span className="font-mono-num tracking-widest text-amber-300">{gs.wordHint}</span> ({gs.wordLen})</>}
+        </div>
+        <div className="flex items-center gap-2">
+          {gs.phase === 'drawing' && <span className="font-mono-num rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-bold">{secsLeft}s</span>}
+          {gs.phase === 'reveal' && (
+            <button type="button" onClick={() => send({ type: 'draw_next' })} className="rounded-full bg-orange-500 px-3 py-1 text-xs font-bold text-white">
+              Next Turn
+            </button>
+          )}
+        </div>
+      </div>
+
+      <canvas
+        ref={canvasRef}
+        width={640}
+        height={380}
+        onMouseDown={startDraw}
+        onMouseMove={moveDraw}
+        onMouseUp={endDraw}
+        onMouseLeave={endDraw}
+        onTouchStart={startDraw}
+        onTouchMove={moveDraw}
+        onTouchEnd={endDraw}
+        className={`h-auto w-full touch-none rounded-2xl border border-black/10 bg-white shadow-sm ${isDrawer && gs.phase === 'drawing' ? 'cursor-crosshair' : ''}`}
+      />
+
+      {isDrawer && gs.phase === 'drawing' ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/10 bg-white p-2.5">
+          <div className="flex items-center gap-1.5">
+            {['#18181b', '#ef4444', '#f97316', '#eab308', '#10b981', '#3b82f6', '#8b5cf6'].map((c) => (
+              <button key={c} type="button" onClick={() => setColor(c)} className={`h-6 w-6 rounded-full ${color === c ? 'ring-2 ring-black ring-offset-2' : ''}`} style={{ backgroundColor: c }} />
+            ))}
+          </div>
+          <div className="flex items-center gap-2">
+            {[3, 6, 12].map((s) => (
+              <button key={s} type="button" onClick={() => setSize(s)} className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${size === s ? 'bg-[#18181b] text-white' : 'bg-zinc-100'}`}>{s === 3 ? 'S' : s === 6 ? 'M' : 'L'}</button>
+            ))}
+            <button type="button" onClick={() => send({ type: 'draw_clear' })} className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-700"><Eraser size={12} /> Clear</button>
+          </div>
+        </div>
+      ) : gs.phase === 'drawing' && !alreadyGuessed ? (
+        <form onSubmit={sendGuess} className="flex gap-2">
+          <input value={guess} onChange={(e) => setGuess(e.target.value)} placeholder="Type your guess fast…" className="h-11 min-w-0 flex-1 rounded-xl border border-black/15 bg-white px-4 text-base sm:text-sm" />
+          <button type="submit" className="rounded-xl bg-orange-500 px-5 text-sm font-bold text-white">Guess</button>
+        </form>
+      ) : alreadyGuessed ? (
+        <div className="rounded-xl bg-emerald-50 px-4 py-2 text-center text-xs font-bold text-emerald-800">You guessed it! Waiting for others…</div>
+      ) : null}
+    </div>
+  );
+}
+
+export function TttGame({ room, pid, send }) {
+  const gs = room.gameState || {};
+  const board = gs.board || Array(9).fill(null);
+  const nameOf = (id) => room.players.find((p) => p.id === id)?.name || 'Open slot';
+  const myMark = pid === gs.xId ? 'X' : pid === gs.oId ? 'O' : null;
+  const isMyTurn = !gs.winner && myMark && gs.turn === myMark;
+
+  return (
+    <div className="mx-auto max-w-sm space-y-4 text-center">
+      <div className="flex justify-between gap-2 text-xs font-bold">
+        <div className={`flex-1 rounded-xl border p-2.5 ${gs.turn === 'X' && !gs.winner ? 'border-orange-500 bg-orange-50' : 'border-black/10 bg-white'}`}>X · {nameOf(gs.xId)}</div>
+        <div className={`flex-1 rounded-xl border p-2.5 ${gs.turn === 'O' && !gs.winner ? 'border-indigo-500 bg-indigo-50' : 'border-black/10 bg-white'}`}>O · {nameOf(gs.oId)}</div>
+      </div>
+
+      {(!gs.xId || !gs.oId) && !myMark && (
+        <button type="button" onClick={() => send({ type: 'ttt_join' })} className="rounded-full bg-[#18181b] px-5 py-2 text-xs font-bold text-white">Join Empty Seat</button>
+      )}
+
+      <div className="grid grid-cols-3 gap-2.5 rounded-2xl bg-[#e6e3dc] p-3">
+        {board.map((v, i) => {
+          const winCell = (gs.winLine || []).includes(i);
+          return (
+            <button
+              key={i}
+              type="button"
+              onClick={() => { if (isMyTurn && !v) { sfx.move(); send({ type: 'ttt_move', idx: i }); } }}
+              className={`font-display flex aspect-square items-center justify-center rounded-xl text-5xl font-bold transition ${winCell ? 'bg-emerald-500 text-white' : 'bg-white shadow-sm'} ${v === 'X' && !winCell ? 'text-orange-500' : v === 'O' && !winCell ? 'text-indigo-600' : ''}`}
+            >
+              {v || ''}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="text-sm font-bold">
+        {gs.winner === 'draw' ? 'It’s a draw!' : gs.winner ? `${gs.winner === 'X' ? nameOf(gs.xId) : nameOf(gs.oId)} wins! (+100)` : isMyTurn ? 'Your turn!' : `Waiting for ${gs.turn === 'X' ? nameOf(gs.xId) : nameOf(gs.oId)}…`}
+      </div>
+      {gs.winner && (
+        <button type="button" onClick={() => send({ type: 'ttt_rematch' })} className="rounded-full bg-[#18181b] px-5 py-2 text-xs font-bold text-white">Rematch (swap sides)</button>
+      )}
+    </div>
+  );
+}
+
+export function ReactionGame({ room, pid, send }) {
+  const gs = room.gameState || {};
+  const myTime = gs.times?.[pid];
+  const isFalse = (gs.falseStarts || []).includes(pid);
+  const bg = gs.phase === 'go' ? 'bg-emerald-500 hover:bg-emerald-600' : gs.phase === 'waiting' ? 'bg-rose-500' : 'bg-[#18181b]';
+
+  const entries = Object.entries(gs.times || {})
+    .map(([id, ms]) => ({ name: room.players.find((p) => p.id === id)?.name || 'Player', ms }))
+    .sort((a, b) => a.ms - b.ms);
+
+  return (
+    <div className="space-y-4">
+      <button
+        type="button"
+        onMouseDown={() => { if (gs.phase === 'waiting' || gs.phase === 'go') { sfx.drop(); send({ type: 'reaction_tap' }); } }}
+        className={`flex h-64 w-full flex-col items-center justify-center rounded-3xl text-center text-white shadow-lg transition active:scale-[0.99] ${bg}`}
+      >
+        <div className="text-xs font-bold uppercase tracking-[0.2em] opacity-80">Round {gs.round || 1}</div>
+        <div className="font-display mt-2 text-4xl font-bold sm:text-5xl">
+          {isFalse ? 'Too early! (-20)' : myTime ? `${myTime} ms!` : gs.phase === 'go' ? 'TAP NOW!' : gs.phase === 'waiting' ? 'Wait for Green…' : 'Round Complete'}
+        </div>
+      </button>
+
+      {entries.length > 0 && (
+        <div className="rounded-2xl border border-black/10 bg-white p-4 text-xs">
+          <div className="mb-2 flex items-center gap-1.5 font-bold uppercase text-zinc-500"><Trophy size={13} className="text-amber-500" /> Round Speed Board</div>
+          <div className="divide-y divide-black/5">
+            {entries.map((e, i) => (
+              <div key={e.name + i} className="flex justify-between py-1.5">
+                <span>#{i + 1} <strong>{e.name}</strong></span>
+                <span className="font-mono-num font-bold text-emerald-700">{e.ms} ms</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="flex justify-center">
+        <button type="button" onClick={() => send({ type: 'reaction_next' })} className="rounded-full bg-[#18181b] px-5 py-2 text-xs font-bold text-white">Next Round</button>
+      </div>
+    </div>
+  );
+}
+
+export function TriviaGame({ room, pid, send }) {
+  const gs = room.gameState || {};
+  const myAns = gs.answers?.[pid];
+  const answeredCount = Object.keys(gs.answers || {}).length;
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-2xl bg-[#18181b] p-5 text-white">
+        <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-indigo-300">
+          <span>Question {gs.qNum} / {gs.totalQ}</span>
+          <span>{answeredCount} answered</span>
+        </div>
+        <h2 className="font-display mt-2 text-2xl font-bold leading-snug sm:text-3xl">{gs.q}</h2>
+      </div>
+
+      <div className="grid gap-2.5 sm:grid-cols-2">
+        {(gs.opts || []).map((opt, idx) => {
+          const isMine = myAns === idx;
+          const isRight = gs.phase === 'reveal' && gs.correctIndex === idx;
+          const isWrong = gs.phase === 'reveal' && isMine && !isRight;
+          return (
+            <button
+              key={opt}
+              type="button"
+              disabled={gs.phase !== 'question' || myAns !== undefined}
+              onClick={() => { sfx.move(); send({ type: 'trivia_answer', idx }); }}
+              className={`rounded-2xl border-2 px-4 py-4 text-left text-sm font-bold transition ${
+                isRight ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
+                  : isWrong ? 'border-rose-500 bg-rose-50 text-rose-900'
+                    : isMine ? 'border-indigo-500 bg-indigo-50 text-indigo-900'
+                      : 'border-black/10 bg-white text-zinc-900 hover:border-indigo-400'
+              }`}
+            >
+              {opt}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex justify-center gap-2">
+        {gs.phase === 'question' ? (
+          <button type="button" onClick={() => send({ type: 'trivia_reveal' })} className="rounded-full border border-black/15 bg-white px-4 py-2 text-xs font-semibold">Reveal Answer</button>
+        ) : (
+          <button type="button" onClick={() => send({ type: 'trivia_next' })} className="rounded-full bg-indigo-600 px-5 py-2 text-xs font-bold text-white">Next Question</button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function RpsGame({ room, pid, send }) {
+  const gs = room.gameState || {};
+  const pickedIds = gs.pickedIds || [];
+  const hasPicked = pickedIds.includes(pid) || Boolean(gs.picks?.[pid]);
+  const ICONS = { rock: '🪨', paper: '📄', scissors: '✂️' };
+
+  return (
+    <div className="space-y-4 text-center">
+      <div className="rounded-2xl bg-[#18181b] p-5 text-white">
+        <div className="text-[11px] font-bold uppercase tracking-widest text-amber-300">Round {gs.round || 1}</div>
+        <div className="font-display mt-1 text-3xl font-bold">
+          {gs.phase === 'reveal' ? gs.lastResult : hasPicked ? 'Locked in! Waiting for others…' : 'Make your secret pick!'}
+        </div>
+      </div>
+
+      {gs.phase === 'picking' && (
+        <div className="grid grid-cols-3 gap-3">
+          {['rock', 'paper', 'scissors'].map((c) => (
+            <button key={c} type="button" disabled={hasPicked} onClick={() => { sfx.move(); send({ type: 'rps_pick', choice: c }); }} className="flex flex-col items-center gap-1 rounded-2xl border-2 border-black/10 bg-white py-6 text-sm font-bold capitalize transition hover:border-amber-500 disabled:opacity-50">
+              <span className="text-4xl">{ICONS[c]}</span>
+              {c}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {gs.phase === 'reveal' && gs.picks && (
+        <div className="flex flex-wrap justify-center gap-3">
+          {Object.entries(gs.picks).map(([id, choice]) => (
+            <div key={id} className="rounded-2xl border border-black/10 bg-white px-5 py-3 text-xs">
+              <div className="text-3xl">{ICONS[choice]}</div>
+              <div className="mt-1 font-bold">{room.players.find((p) => p.id === id)?.name || 'Player'}</div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {gs.phase === 'reveal' && (
+        <button type="button" onClick={() => send({ type: 'rps_next' })} className="rounded-full bg-[#18181b] px-5 py-2 text-xs font-bold text-white">Next Round</button>
+      )}
+    </div>
+  );
+}

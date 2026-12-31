@@ -1,22 +1,32 @@
 import React, { useState } from 'react';
 import { Link, NavLink, Route, Routes } from 'react-router-dom';
-import { Gamepad2, Volume2, VolumeX } from 'lucide-react';
+import { Gamepad2, User, Volume2, VolumeX } from 'lucide-react';
 import { isSoundOn, setSoundOn } from './lib/sfx.js';
+import { AVATARS, getProfile, saveProfile } from './lib/profile.js';
 import Home from './pages/Home.jsx';
+import RoomPage from './pages/RoomPage.jsx';
 import Game2048 from './games/Game2048.jsx';
 import GameBlockDrop from './games/GameBlockDrop.jsx';
 import GameMinesweeper from './games/GameMinesweeper.jsx';
 import GameSnake from './games/GameSnake.jsx';
+import GameMemory from './games/GameMemory.jsx';
+import GameWordle from './games/GameWordle.jsx';
 
 const LINKS = [
   ['/2048', '2048'],
-  ['/block-drop', 'Block Drop'],
-  ['/minesweeper', 'Minesweeper'],
+  ['/block-drop', 'Drop'],
+  ['/minesweeper', 'Mines'],
   ['/snake', 'Snake'],
+  ['/memory', 'Memory'],
+  ['/wordle', 'Wordle'],
 ];
 
 export default function App() {
   const [sound, setSound] = useState(isSoundOn);
+  const [profile, setProfile] = useState(getProfile);
+  const [editOpen, setEditOpen] = useState(false);
+  const [nameDraft, setNameDraft] = useState(profile.name || '');
+  const [avatarDraft, setAvatarDraft] = useState(profile.avatar || '😀');
 
   const toggleSound = () => {
     const next = !sound;
@@ -24,17 +34,24 @@ export default function App() {
     setSoundOn(next);
   };
 
+  const saveUser = (e) => {
+    e.preventDefault();
+    const updated = saveProfile({ name: nameDraft.trim().slice(0, 20), avatar: avatarDraft });
+    setProfile(updated);
+    setEditOpen(false);
+  };
+
   return (
     <div className="min-h-screen overflow-x-clip bg-[#f5f4f0] text-[#18181b]">
       <header className="sticky top-0 z-40 border-b border-black/10 bg-[#f5f4f0]/90 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-4 sm:px-6">
-          <Link to="/" className="inline-flex items-center gap-2 whitespace-nowrap text-sm font-bold text-[#18181b]">
+          <Link to="/" className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-sm font-bold text-[#18181b]">
             <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#18181b] text-orange-400">
               <Gamepad2 size={15} />
             </span>
             <span className="font-display">Play Arcade</span>
           </Link>
-          <nav className="hidden items-center gap-1 sm:flex">
+          <nav className="hidden items-center gap-0.5 md:flex">
             {LINKS.map(([to, label]) => (
               <NavLink
                 key={to}
@@ -47,32 +64,65 @@ export default function App() {
               </NavLink>
             ))}
           </nav>
-          <button
-            type="button"
-            onClick={toggleSound}
-            aria-label={sound ? 'Mute sound' : 'Unmute sound'}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-black/12 bg-white px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-50"
-          >
-            {sound ? <Volume2 size={14} /> : <VolumeX size={14} />}
-            <span className="hidden sm:inline">{sound ? 'SFX On' : 'Muted'}</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => { setNameDraft(profile.name || ''); setAvatarDraft(profile.avatar || '😀'); setEditOpen(true); }}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-black/12 bg-white px-3 text-xs font-semibold text-zinc-800 hover:bg-zinc-50"
+            >
+              {profile.name ? <span>{profile.avatar}</span> : <User size={13} />}
+              <span className="max-w-[90px] truncate">{profile.name || 'Set Name'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={toggleSound}
+              aria-label={sound ? 'Mute sound' : 'Unmute sound'}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-black/12 bg-white text-zinc-700 hover:bg-zinc-50"
+            >
+              {sound ? <Volume2 size={14} /> : <VolumeX size={14} />}
+            </button>
+          </div>
         </div>
       </header>
+
+      {editOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+          <form onSubmit={saveUser} className="w-full max-w-sm space-y-4 rounded-3xl bg-white p-6 shadow-2xl">
+            <h2 className="font-display text-2xl font-bold">Your Player Profile</h2>
+            <p className="text-xs text-zinc-500">Saved locally — used automatically when you create or join office rooms.</p>
+            <input autoFocus value={nameDraft} onChange={(e) => setNameDraft(e.target.value)} maxLength={20} placeholder="Your display name" className="h-11 w-full rounded-xl border border-black/15 px-3 text-base" />
+            <div className="flex flex-wrap gap-1.5">
+              {AVATARS.map((av) => (
+                <button key={av} type="button" onClick={() => setAvatarDraft(av)} className={`flex h-10 w-10 items-center justify-center rounded-xl text-xl ${avatarDraft === av ? 'bg-[#18181b] ring-2 ring-orange-400' : 'bg-zinc-100'}`}>
+                  {av}
+                </button>
+              ))}
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setEditOpen(false)} className="rounded-full px-4 py-2 text-xs font-semibold text-zinc-600">Cancel</button>
+              <button type="submit" className="rounded-full bg-[#18181b] px-5 py-2 text-xs font-bold text-white">Save Profile</button>
+            </div>
+          </form>
+        </div>
+      )}
 
       <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10">
         <Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/room/:code" element={<RoomPage />} />
           <Route path="/2048" element={<Game2048 />} />
           <Route path="/block-drop" element={<GameBlockDrop />} />
           <Route path="/minesweeper" element={<GameMinesweeper />} />
           <Route path="/snake" element={<GameSnake />} />
+          <Route path="/memory" element={<GameMemory />} />
+          <Route path="/wordle" element={<GameWordle />} />
           <Route path="*" element={<Home />} />
         </Routes>
       </main>
 
       <footer className="border-t border-black/10 bg-white py-5 text-xs text-zinc-500">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 sm:px-6">
-          <span>© {new Date().getFullYear()} Play Arcade · Built by Sandesh Dahal · High scores saved locally.</span>
+          <span>© {new Date().getFullYear()} Play Arcade · Built by Sandesh Dahal · Zero signup multiplayer.</span>
           <a href="https://dahalsandesh.com.np" className="font-semibold text-zinc-800 hover:underline">dahalsandesh.com.np ↗</a>
         </div>
       </footer>
