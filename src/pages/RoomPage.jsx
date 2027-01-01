@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { Check, Copy, Crown, LogOut, MessageSquareHeart, Mic, Pencil, Send, Sparkles, Users } from 'lucide-react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Check, Copy, Crown, LogOut, MessageSquareHeart, Mic, Pencil, Search, Send, Sparkles, Users, X } from 'lucide-react';
+import { MULTI_GAMES, ROOM_CATS, findMultiGame, matchesGameSearch } from '../data/multiGames.js';
 import { API_WS_BASE, AVATARS, getProfile, saveProfile } from '../lib/profile.js';
 import { useIsTouchMobile } from '../lib/device.js';
 import { sfx } from '../lib/sfx.js';
@@ -64,58 +65,12 @@ const REACTIONS = [
 
 const MOOD_LIST = ['', '💕 Date night', '☕ Chai time', '🔥 Competitive', '😂 Chaotic', '🎧 Vibing', '😴 Cozy', '✨ Hype'];
 
-const ALL_ROOM_GAMES = [
-  { id: 'tankwar', title: 'Tank War 3D', img: '/games/mp-tankwar.svg', min: 1, max: 20, tag: 'WAR 3D', cat: 'racewar' },
-  { id: 'kartrace', title: 'Turbo Drift', img: '/games/mp-kartrace.svg', min: 1, max: 20, tag: 'RACE', cat: 'racewar' },
-  { id: 'rash', title: 'Nitro Rash 3D', img: '/games/mp-rash.svg', min: 1, max: 20, tag: '20P', cat: 'racewar' },
-  { id: 'arena', title: 'Arena Blaster', img: '/games/mp-arena.svg', min: 1, max: 20, tag: '20P', cat: 'racewar' },
-  { id: 'tug', title: 'Tug-of-War', img: '/games/mp-tug.svg', min: 2, max: 30, tag: 'Teams', cat: 'racewar' },
-  { id: 'typing', title: 'Typing Race', img: '/games/mp-typing.svg', min: 1, max: 30, tag: 'PC', desktopOnly: true, cat: 'racewar' },
-  { id: 'nblitz', title: 'Number Blitz', img: '/games/mp-nblitz.svg', min: 1, max: 30, tag: '30P', cat: 'party' },
-  { id: 'likely', title: 'Most Likely To', img: '/games/mp-likely.svg', min: 2, max: 30, tag: '30P', cat: 'party' },
-  { id: 'impostor', title: 'Impostor', img: '/games/mp-impostor.svg', min: 3, max: 25, tag: '3+', cat: 'party' },
-  { id: 'bomb', title: 'Bomb Pass', img: '/games/mp-bomb.svg', min: 2, max: 20, tag: '20P', cat: 'party' },
-  { id: 'buzzer', title: 'Buzzer Blitz', img: '/games/mp-buzzer.svg', min: 2, max: 30, tag: '30P', cat: 'party' },
-  { id: 'draw', title: 'Draw & Guess', img: '/games/mp-draw.svg', min: 2, max: 20, tag: '20P', cat: 'party' },
-  { id: 'trivia', title: 'Trivia Sprint', img: '/games/mp-trivia.svg', min: 1, max: 30, tag: '30P', cat: 'party' },
-  { id: 'reaction', title: 'Reaction Duel', img: '/games/mp-reaction.svg', min: 1, max: 30, tag: '30P', cat: 'action' },
-  { id: 'rps', title: 'RPS Showdown', img: '/games/mp-rps.svg', min: 2, max: 30, tag: '30P', cat: 'party' },
-  { id: 'emoji', title: 'Emoji Code', img: '/games/mp-emoji.svg', min: 2, max: 30, tag: '30P', cat: 'party' },
-  { id: 'highlow', title: 'Higher/Lower', img: '/games/mp-highlow.svg', min: 1, max: 30, tag: '30P', cat: 'party' },
-  { id: 'stroop', title: 'Color Trap', img: '/games/mp-stroop.svg', min: 1, max: 30, tag: '30P', cat: 'action' },
-  { id: 'targets', title: 'Target Blitz', img: '/games/mp-targets.svg', min: 1, max: 30, tag: '30P', cat: 'action' },
-  { id: 'mduel', title: 'Memory Duel', img: '/games/mp-mduel.svg', min: 1, max: 30, tag: '30P', cat: 'party' },
-  { id: 'lovematch', title: 'Love Match 3D', img: '/games/mp-lovematch.svg', min: 2, max: 2, tag: '💗 3D', cat: 'couple' },
-  { id: 'truthdare', title: 'Truth or Dare', img: '/games/mp-truthdare.svg', min: 2, max: 30, tag: '🔥 2P+', cat: 'couple' },
-  { id: 'deeptalk', title: 'Deep Talks', img: '/games/mp-deeptalk.svg', min: 1, max: 30, tag: '🌙 Talk', cat: 'couple' },
-  { id: 'dice3d', title: '3D Date Dice', img: '/games/mp-dice3d.svg', min: 1, max: 20, tag: '🎲 3D', cat: 'couple' },
-  { id: 'wheel3d', title: '3D Spin Wheel', img: '/games/mp-wheel3d.svg', min: 1, max: 30, tag: '🎡 3D', cat: 'party' },
-  { id: 'never', title: 'Never Have I', img: '/games/mp-never.svg', min: 2, max: 30, tag: '✋ 30P', cat: 'party' },
-  { id: 'whois', title: 'Who Is More?', img: '/games/mp-whois.svg', min: 2, max: 2, tag: '💕 2P', cat: 'couple' },
-  { id: 'finish', title: 'Finish Sentence', img: '/games/mp-finish.svg', min: 2, max: 2, tag: '💕 2P', cat: 'couple' },
-  { id: 'wavelength', title: 'Sync Wavelength', img: '/games/mp-wavelength.svg', min: 2, max: 2, tag: '💕 2P', cat: 'couple' },
-  { id: 'ttal', title: 'Two Truths & Lie', img: '/games/mp-ttal.svg', min: 2, max: 12, tag: '💕 2P+', cat: 'couple' },
-  { id: 'wyr', title: 'Would You Rather', img: '/games/mp-wyr.svg', min: 2, max: 2, tag: '💕 2P', cat: 'couple' },
-  { id: 'knowme', title: 'Know Me Better', img: '/games/mp-knowme.svg', min: 2, max: 2, tag: '💕 2P', cat: 'couple' },
-  { id: 'hockey', title: 'Air Hockey', img: '/games/mp-hockey.svg', min: 2, max: 2, tag: '2P', cat: 'duel' },
-  { id: 'dots', title: 'Dots & Boxes', img: '/games/mp-dots.svg', min: 2, max: 2, tag: '2P', cat: 'duel' },
-  { id: 'taboo', title: "Don't Say It!", img: '/games/mp-taboo.svg', min: 2, max: 30, tag: '🎙️ 30P', cat: 'party' },
-  { id: 'checkers', title: 'Checkers 1v1', img: '/games/mp-checkers.svg', min: 2, max: 2, tag: '2P', cat: 'duel' },
-  { id: 'bagchal', title: 'Bagchal 1v1', img: '/games/bagchal.webp', min: 2, max: 2, tag: '2P', cat: 'duel' },
-  { id: 'ttt', title: 'Tic-Tac-Toe', img: '/games/tic-tac-toe.svg', min: 2, max: 2, tag: '2P', cat: 'duel' },
-];
-
-const ROOM_CATS = [
-  ['all', 'All'],
-  ['racewar', '🏎️ Racing & War'],
-  ['couple', '💕 Couples'],
-  ['duel', '2P Duels'],
-  ['party', 'Party'],
-  ['action', 'Reflex'],
-];
+const ALL_ROOM_GAMES = MULTI_GAMES;
 
 export default function RoomPage() {
   const { code: rawCode } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialGameRef = useRef((searchParams.get('game') || '').trim().toLowerCase());
   const code = String(rawCode || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
   const isTouchMobile = useIsTouchMobile();
 
@@ -138,6 +93,7 @@ export default function RoomPage() {
   const [showAllGames, setShowAllGames] = useState(false);
   const [editingProfile, setEditingProfile] = useState(false);
   const [lobbyCat, setLobbyCat] = useState('all');
+  const [lobbySearch, setLobbySearch] = useState('');
   const [suggestion, setSuggestion] = useState(null);
   const [hostNotice, setHostNotice] = useState('');
   const prevIsHostRef = useRef(false);
@@ -161,13 +117,18 @@ export default function RoomPage() {
     let pingTimer = null;
 
     const connectWs = () => {
-      const url = `${API_WS_BASE}/api/room/${code}/ws?pid=${encodeURIComponent(profileRef.current.id)}&name=${encodeURIComponent(profileRef.current.name)}&avatar=${encodeURIComponent(profileRef.current.avatar)}`;
+      const gameParam = initialGameRef.current ? `&game=${encodeURIComponent(initialGameRef.current)}` : '';
+      const url = `${API_WS_BASE}/api/room/${code}/ws?pid=${encodeURIComponent(profileRef.current.id)}&name=${encodeURIComponent(profileRef.current.name)}&avatar=${encodeURIComponent(profileRef.current.avatar)}${gameParam}`;
       const ws = new WebSocket(url);
       wsRef.current = ws;
 
       ws.onopen = () => {
         setConnected(true);
         retryMs = 1200;
+        if (initialGameRef.current) {
+          initialGameRef.current = '';
+          setSearchParams({}, { replace: true });
+        }
       };
       ws.onclose = () => {
         setConnected(false);
@@ -375,8 +336,9 @@ export default function RoomPage() {
   const players = [...(room?.players || [])].sort((a, b) => b.score - a.score);
   const onlineCount = players.filter((p) => p.connected).length;
 
-  // Dynamic player-count + mobile-touch game filtering!
-  const visibleGames = showAllGames
+  const isSearching = lobbySearch.trim().length > 0;
+  // Dynamic player-count + mobile-touch game filtering (search always scans ALL games!)
+  const visibleGames = showAllGames || isSearching
     ? ALL_ROOM_GAMES
     : ALL_ROOM_GAMES.filter((g) => {
         if (onlineCount > 2 && g.max === 2) return false; // Auto-hide 1v1 games when 3+ friends are online
@@ -384,7 +346,18 @@ export default function RoomPage() {
         if (isTouchMobile && g.desktopOnly) return false; // Hide keyboard-heavy games on touch phones
         return true;
       });
-  const hiddenCount = ALL_ROOM_GAMES.length - visibleGames.length;
+  const hiddenCount = ALL_ROOM_GAMES.length - (showAllGames
+    ? ALL_ROOM_GAMES.length
+    : ALL_ROOM_GAMES.filter((g) => {
+        if (onlineCount > 2 && g.max === 2) return false;
+        if (onlineCount < 3 && g.min >= 3) return false;
+        if (isTouchMobile && g.desktopOnly) return false;
+        return true;
+      }).length);
+  const filteredLobbyGames = visibleGames.filter((g) =>
+    isSearching ? matchesGameSearch(g, lobbySearch) : (lobbyCat === 'all' || g.cat === lobbyCat),
+  );
+  const pendingMeta = room?.pendingGame ? findMultiGame(room.pendingGame) : null;
 
   return (
     <div className="space-y-5">
@@ -494,21 +467,88 @@ export default function RoomPage() {
                 )}
               </div>
 
-              <div className="no-scrollbar -mx-1 flex flex-nowrap items-center gap-1.5 overflow-x-auto px-1 pb-0.5">
-                {ROOM_CATS.map(([key, label]) => (
+              {pendingMeta && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-300 bg-orange-50 p-3.5 text-xs text-orange-950">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <img src={pendingMeta.img} alt={pendingMeta.title} className="h-12 w-12 shrink-0 rounded-xl object-cover shadow-sm" />
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-black uppercase tracking-wider text-orange-700">Selected Game</div>
+                      <div className="truncate font-display text-base font-bold text-[#18181b]">{pendingMeta.title}</div>
+                      <div className="text-[11px] text-orange-900/80">
+                        {onlineCount < pendingMeta.min
+                          ? `Waiting for players (${onlineCount}/${pendingMeta.min}+ recommended)`
+                          : 'Everyone is ready — launch whenever you want!'}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {isHost && (
+                      <button
+                        type="button"
+                        onClick={() => { sfx.pop(); send({ type: 'select_game', game: pendingMeta.id }); }}
+                        className="rounded-full bg-[#18181b] px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-zinc-800"
+                      >
+                        Start {pendingMeta.title} →
+                      </button>
+                    )}
+                    {isHost && (
+                      <button
+                        type="button"
+                        onClick={() => send({ type: 'clear_pending_game' })}
+                        aria-label="Clear selected game"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-orange-300 bg-white text-orange-900 hover:bg-orange-100"
+                      >
+                        <X size={13} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Search Bar + Category Pills with Counts */}
+              <div className="relative">
+                <Search size={14} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+                <input
+                  type="search"
+                  value={lobbySearch}
+                  onChange={(e) => setLobbySearch(e.target.value)}
+                  placeholder="Search games (e.g. impostor, tank, draw, couple, race)…"
+                  className="h-10 w-full rounded-xl border border-black/10 bg-zinc-50 pl-9 pr-9 text-base text-[#18181b] placeholder:text-zinc-400 focus:border-orange-400 focus:bg-white focus:outline-none sm:text-xs"
+                />
+                {lobbySearch && (
                   <button
-                    key={key}
                     type="button"
-                    onClick={() => setLobbyCat(key)}
-                    className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[11px] font-bold transition ${
-                      lobbyCat === key
-                        ? 'bg-[#18181b] text-white'
-                        : 'border border-black/10 bg-zinc-50 text-zinc-700 hover:bg-zinc-100'
-                    }`}
+                    onClick={() => setLobbySearch('')}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-zinc-400 hover:bg-black/5 hover:text-zinc-700"
                   >
-                    {label}
+                    <X size={13} />
                   </button>
-                ))}
+                )}
+              </div>
+
+              <div className="no-scrollbar -mx-1 flex flex-nowrap items-center gap-1.5 overflow-x-auto px-1 pb-0.5">
+                {ROOM_CATS.map(([key, label]) => {
+                  const catCount = key === 'all'
+                    ? visibleGames.length
+                    : visibleGames.filter((g) => g.cat === key).length;
+                  const active = !isSearching && lobbyCat === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => { setLobbySearch(''); setLobbyCat(key); }}
+                      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 py-1.5 text-[11px] font-bold transition ${
+                        active
+                          ? 'bg-[#18181b] text-white'
+                          : 'border border-black/10 bg-zinc-50 text-zinc-700 hover:bg-zinc-100'
+                      }`}
+                    >
+                      <span>{label}</span>
+                      <span className={`font-mono-num text-[9px] ${active ? 'text-zinc-300' : 'text-zinc-400'}`}>{catCount}</span>
+                    </button>
+                  );
+                })}
               </div>
 
               {suggestion && (
@@ -535,10 +575,16 @@ export default function RoomPage() {
                 </div>
               )}
 
-              <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3">
-                {visibleGames
-                  .filter((g) => lobbyCat === 'all' || g.cat === lobbyCat)
-                  .map((g) => (
+              {filteredLobbyGames.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-black/15 bg-zinc-50 py-10 text-center text-xs text-zinc-500">
+                  No games match “<span className="font-semibold text-zinc-800">{lobbySearch}</span>”.
+                  <button type="button" onClick={() => { setLobbySearch(''); setLobbyCat('all'); setShowAllGames(true); }} className="ml-2 font-bold text-orange-600 hover:underline">
+                    Reset filters
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3">
+                  {filteredLobbyGames.map((g) => (
                     <button
                       key={g.id}
                       type="button"
@@ -563,7 +609,8 @@ export default function RoomPage() {
                       <div className="mt-1 truncate text-center text-[11px] font-bold text-[#18181b] sm:text-xs">{g.title}</div>
                     </button>
                   ))}
-              </div>
+                </div>
+              )}
               {onlineCount === 1 && (
                 <div className="rounded-xl bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
                   Warm up solo: <Link to="/block-drop" className="font-bold underline">Block Drop</Link>, <Link to="/flappy" className="font-bold underline">Flappy</Link>, <Link to="/bagchal" className="font-bold underline">Bagchal AI</Link>, or <Link to="/tic-tac-toe" className="font-bold underline">Minimax TTT</Link>.

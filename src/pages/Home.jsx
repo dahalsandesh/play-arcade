@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronDown, Plus, Users, X } from 'lucide-react';
+import { ChevronDown, Play, Plus, Search, Users, X } from 'lucide-react';
 import { getBest } from '../lib/sfx.js';
 import { randomRoomCode } from '../lib/profile.js';
 import { useIsTouchMobile } from '../lib/device.js';
+import { MULTI_GAMES, matchesGameSearch } from '../data/multiGames.js';
 
 const SOLO_GAMES = [
   { to: '/block-drop', title: 'Block Drop', cat: 'retro', img: '/games/block-drop.webp', badge: 'CRT', bestKey: 'blockdrop' },
@@ -24,47 +25,6 @@ const SOLO_GAMES = [
   { to: '/minesweeper', title: 'Minesweeper', cat: 'puzzle', img: '/games/minesweeper.webp', badge: '', bestKey: 'mine_easy' },
   { to: '/memory', title: 'Memory', cat: 'puzzle', img: '/games/memory.webp', badge: 'BLZ', bestKey: 'memory_4' },
   { to: '/pulse-memory', title: 'Pulse Memory', cat: 'puzzle', img: '/games/pulse-memory.webp', badge: 'SFX', bestKey: 'pulse' },
-];
-
-const MULTI_GAMES = [
-  { id: 'tankwar', title: 'Tank War 3D', img: '/games/mp-tankwar.svg', tag: 'WAR 3D', group: 'party' },
-  { id: 'kartrace', title: 'Turbo Drift', img: '/games/mp-kartrace.svg', tag: 'RACE', group: 'party' },
-  { id: 'rash', title: 'Nitro Rash 3D', img: '/games/mp-rash.svg', tag: '20P', group: 'party' },
-  { id: 'nblitz', title: 'Number Blitz', img: '/games/mp-nblitz.svg', tag: '30P', group: 'party' },
-  { id: 'likely', title: 'Most Likely To', img: '/games/mp-likely.svg', tag: '30P', group: 'party' },
-  { id: 'typing', title: 'Typing Race', img: '/games/mp-typing.svg', tag: 'Desktop', desktopOnly: true, group: 'party' },
-  { id: 'arena', title: 'Arena Blaster', img: '/games/mp-arena.svg', tag: '20P', group: 'party' },
-  { id: 'tug', title: 'Tug-of-War', img: '/games/mp-tug.svg', tag: 'Teams', group: 'party' },
-  { id: 'impostor', title: 'Impostor', img: '/games/mp-impostor.svg', tag: '3+', group: 'party' },
-  { id: 'bomb', title: 'Bomb Pass', img: '/games/mp-bomb.svg', tag: '20P', group: 'party' },
-  { id: 'buzzer', title: 'Buzzer Blitz', img: '/games/mp-buzzer.svg', tag: '30P', group: 'party' },
-  { id: 'draw', title: 'Draw & Guess', img: '/games/mp-draw.svg', tag: '20P', group: 'party' },
-  { id: 'trivia', title: 'Trivia Sprint', img: '/games/mp-trivia.svg', tag: '30P', group: 'party' },
-  { id: 'reaction', title: 'Reaction Duel', img: '/games/mp-reaction.svg', tag: '30P', group: 'party' },
-  { id: 'rps', title: 'RPS Showdown', img: '/games/mp-rps.svg', tag: '30P', group: 'party' },
-  { id: 'emoji', title: 'Emoji Code', img: '/games/mp-emoji.svg', tag: '30P', group: 'party' },
-  { id: 'highlow', title: 'Higher/Lower', img: '/games/mp-highlow.svg', tag: '30P', group: 'party' },
-  { id: 'stroop', title: 'Color Trap', img: '/games/mp-stroop.svg', tag: '30P', group: 'party' },
-  { id: 'targets', title: 'Target Blitz', img: '/games/mp-targets.svg', tag: '30P', group: 'party' },
-  { id: 'wheel3d', title: '3D Spin Wheel', img: '/games/mp-wheel3d.svg', tag: '🎡 3D', group: 'party' },
-  { id: 'taboo', title: "Don't Say It!", img: '/games/mp-taboo.svg', tag: '🎙️ 30P', group: 'party' },
-  { id: 'never', title: 'Never Have I', img: '/games/mp-never.svg', tag: '✋ 30P', group: 'party' },
-  { id: 'mduel', title: 'Memory Duel', img: '/games/mp-mduel.svg', tag: '30P', group: 'party' },
-  { id: 'lovematch', title: 'Love Match 3D', img: '/games/mp-lovematch.svg', tag: '💗 3D', group: 'duel' },
-  { id: 'truthdare', title: 'Truth or Dare', img: '/games/mp-truthdare.svg', tag: '🔥 2P+', group: 'duel' },
-  { id: 'deeptalk', title: 'Deep Talks', img: '/games/mp-deeptalk.svg', tag: '🌙 Talk', group: 'duel' },
-  { id: 'dice3d', title: '3D Date Dice', img: '/games/mp-dice3d.svg', tag: '🎲 3D', group: 'duel' },
-  { id: 'whois', title: 'Who Is More?', img: '/games/mp-whois.svg', tag: '💕 2P', group: 'duel' },
-  { id: 'finish', title: 'Finish Sentence', img: '/games/mp-finish.svg', tag: '💕 2P', group: 'duel' },
-  { id: 'wavelength', title: 'Sync Wavelength', img: '/games/mp-wavelength.svg', tag: '💕 2P', group: 'duel' },
-  { id: 'hockey', title: 'Air Hockey', img: '/games/mp-hockey.svg', tag: '2P', group: 'duel' },
-  { id: 'ttal', title: 'Two Truths & Lie', img: '/games/mp-ttal.svg', tag: '💕 2P+', group: 'duel' },
-  { id: 'wyr', title: 'Would You Rather', img: '/games/mp-wyr.svg', tag: '💕 2P', group: 'duel' },
-  { id: 'knowme', title: 'Know Me Better', img: '/games/mp-knowme.svg', tag: '💕 2P', group: 'duel' },
-  { id: 'dots', title: 'Dots & Boxes', img: '/games/mp-dots.svg', tag: '2P', group: 'duel' },
-  { id: 'checkers', title: 'Checkers 1v1', img: '/games/mp-checkers.svg', tag: '2P', group: 'duel' },
-  { id: 'bagchal', title: 'Bagchal 1v1', img: '/games/bagchal.webp', tag: '2P', group: 'duel' },
-  { id: 'ttt', title: 'Tic-Tac-Toe', img: '/games/tic-tac-toe.svg', tag: '2P', group: 'duel' },
 ];
 
 const CATEGORIES = [
@@ -153,6 +113,8 @@ export default function Home() {
     else setSearchParams({ cat });
   };
   const [roomModalOpen, setRoomModalOpen] = useState(false);
+  const [pendingGame, setPendingGame] = useState(null);
+  const [homeSearch, setHomeSearch] = useState('');
   const [joinCode, setJoinCode] = useState('');
   const [showDesktopGames, setShowDesktopGames] = useState(false);
   const [openSections, setOpenSections] = useState({
@@ -168,9 +130,14 @@ export default function Home() {
   }, []);
 
   const toggleSection = (key) => setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  const openRoomForGame = (game = null) => {
+    setPendingGame(game);
+    setRoomModalOpen(true);
+  };
   const createRoom = () => {
+    const gParam = pendingGame?.id ? `?game=${encodeURIComponent(pendingGame.id)}` : '';
     setRoomModalOpen(false);
-    nav(`/room/${randomRoomCode()}`);
+    nav(`/room/${randomRoomCode()}${gParam}`);
   };
   const joinRoom = (e) => {
     e.preventDefault();
@@ -181,12 +148,17 @@ export default function Home() {
     }
   };
 
-  const visibleMulti = isTouchMobile && !showDesktopGames
+  const isSearching = homeSearch.trim().length > 0;
+  const visibleMulti = isTouchMobile && !showDesktopGames && !isSearching
     ? MULTI_GAMES.filter((g) => !g.desktopOnly)
     : MULTI_GAMES;
-  const duelGames = visibleMulti.filter((g) => g.group === 'duel');
-  const partyGames = visibleMulti.filter((g) => g.group === 'party');
-  const hiddenMultiCount = MULTI_GAMES.length - visibleMulti.length;
+  const filteredSolo = isSearching
+    ? SOLO_GAMES.filter((g) => `${g.title} ${g.cat} ${g.badge || ''}`.toLowerCase().includes(homeSearch.trim().toLowerCase()))
+    : SOLO_GAMES;
+  const filteredMulti = isSearching ? MULTI_GAMES.filter((g) => matchesGameSearch(g, homeSearch)) : visibleMulti;
+  const duelGames = filteredMulti.filter((g) => g.group === 'duel');
+  const partyGames = filteredMulti.filter((g) => g.group === 'party');
+  const hiddenMultiCount = isSearching ? 0 : MULTI_GAMES.length - visibleMulti.length;
 
   const retroGames = SOLO_GAMES.filter((g) => g.cat === 'retro');
   const strategyGames = SOLO_GAMES.filter((g) => g.cat === 'strategy');
@@ -215,18 +187,58 @@ export default function Home() {
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={() => setRoomModalOpen(true)}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-orange-500 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-orange-600"
-        >
-          <Users size={13} />
-          <span>Room / Join</span>
-        </button>
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          <div className="relative min-w-0 flex-1 sm:w-52">
+            <Search size={13} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+            <input
+              type="search"
+              value={homeSearch}
+              onChange={(e) => setHomeSearch(e.target.value)}
+              placeholder="Search games…"
+              className="h-9 w-full rounded-full border border-black/10 bg-white pl-8 pr-8 text-base text-[#18181b] placeholder:text-zinc-400 focus:border-orange-400 focus:outline-none sm:text-xs"
+            />
+            {homeSearch && (
+              <button
+                type="button"
+                onClick={() => setHomeSearch('')}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-zinc-400 hover:text-zinc-700"
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => openRoomForGame(null)}
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-orange-500 px-3.5 text-xs font-bold text-white shadow-sm transition hover:bg-orange-600"
+          >
+            <Users size={13} />
+            <span>Room / Join</span>
+          </button>
+        </div>
       </div>
 
+      {isSearching && filteredSolo.length === 0 && filteredMulti.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-black/15 bg-white py-12 text-center text-xs text-zinc-500">
+          No games found for “<span className="font-semibold text-zinc-800">{homeSearch}</span>”.
+          <button type="button" onClick={() => setHomeSearch('')} className="ml-2 font-bold text-orange-600 hover:underline">Clear</button>
+        </div>
+      )}
+
       {/* Category-Organized Compact Cube Grids — Zero Orphan Slots on Desktop & Mobile */}
-      {activeCat === 'all' && (
+      {isSearching && filteredSolo.length > 0 && (
+        <Section title="Arcade & Classics" count={filteredSolo.length} open onToggle={() => {}}>
+          <div className={gridCls}>{filteredSolo.map((g) => <SoloCube key={g.to} game={g} />)}</div>
+        </Section>
+      )}
+      {isSearching && filteredMulti.length > 0 && (
+        <Section title="Multiplayer & Party" count={filteredMulti.length} open onToggle={() => {}}>
+          <div className={gridCls}>{filteredMulti.map((g) => <MultiCube key={g.id} game={g} onLaunch={() => openRoomForGame(g)} />)}</div>
+        </Section>
+      )}
+
+      {!isSearching && activeCat === 'all' && (
         <Section
           title="Arcade & Classics"
           count={SOLO_GAMES.length}
@@ -239,25 +251,25 @@ export default function Home() {
         </Section>
       )}
 
-      {activeCat === 'retro' && (
+      {!isSearching && activeCat === 'retro' && (
         <Section title="Retro CRT" count={retroGames.length} open onToggle={() => {}}>
           <div className={gridCls}>{retroGames.map((g) => <SoloCube key={g.to} game={g} />)}</div>
         </Section>
       )}
 
-      {activeCat === 'strategy' && (
+      {!isSearching && activeCat === 'strategy' && (
         <Section title="Strategy & Board" count={strategyGames.length} open onToggle={() => {}}>
           <div className={gridCls}>{strategyGames.map((g) => <SoloCube key={g.to} game={g} />)}</div>
         </Section>
       )}
 
-      {activeCat === 'puzzle' && (
+      {!isSearching && activeCat === 'puzzle' && (
         <Section title="Puzzle & Word" count={puzzleGames.length} open onToggle={() => {}}>
           <div className={gridCls}>{puzzleGames.map((g) => <SoloCube key={g.to} game={g} />)}</div>
         </Section>
       )}
 
-      {(activeCat === 'all' || activeCat === 'duel') && (
+      {!isSearching && (activeCat === 'all' || activeCat === 'duel') && (
         <Section
           title="Couples & 2P Online Duels"
           count={duelGames.length}
@@ -266,7 +278,7 @@ export default function Home() {
           right={
             <button
               type="button"
-              onClick={() => setRoomModalOpen(true)}
+              onClick={() => openRoomForGame(null)}
               className="text-xs font-bold text-orange-600 hover:underline"
             >
               + 1v1 Room
@@ -275,13 +287,13 @@ export default function Home() {
         >
           <div className={activeCat === 'duel' ? 'grid grid-cols-2 gap-3 sm:grid-cols-6 sm:gap-3.5' : gridCls}>
             {duelGames.map((g) => (
-              <MultiCube key={g.id} game={g} onLaunch={() => setRoomModalOpen(true)} />
+              <MultiCube key={g.id} game={g} onLaunch={() => openRoomForGame(g)} />
             ))}
           </div>
         </Section>
       )}
 
-      {(activeCat === 'all' || activeCat === 'multi') && (
+      {!isSearching && (activeCat === 'all' || activeCat === 'multi') && (
         <Section
           title="Party Rooms (3–30P)"
           count={partyGames.length}
@@ -300,7 +312,7 @@ export default function Home() {
               )}
               <button
                 type="button"
-                onClick={() => setRoomModalOpen(true)}
+                onClick={() => openRoomForGame(null)}
                 className="text-xs font-bold text-orange-600 hover:underline"
               >
                 + New
@@ -310,7 +322,7 @@ export default function Home() {
         >
           <div className={gridCls}>
             {partyGames.map((g) => (
-              <MultiCube key={g.id} game={g} onLaunch={() => setRoomModalOpen(true)} />
+              <MultiCube key={g.id} game={g} onLaunch={() => openRoomForGame(g)} />
             ))}
           </div>
         </Section>
@@ -324,27 +336,56 @@ export default function Home() {
         >
           <div className="w-full max-w-sm space-y-4 rounded-3xl bg-[#18181b] p-6 text-white shadow-2xl">
             <div className="flex items-start justify-between gap-2">
-              <div>
-                <h2 className="font-display text-2xl font-bold">Multiplayer Room</h2>
-                <p className="mt-0.5 text-xs text-zinc-400">Up to 30+ players live · Zero signup</p>
+              <div className="min-w-0">
+                <h2 className="font-display text-2xl font-bold">{pendingGame ? pendingGame.title : 'Multiplayer Room'}</h2>
+                <p className="mt-0.5 text-xs text-zinc-400">
+                  {pendingGame
+                    ? `Selected game will be ready inside your room · ${pendingGame.tag}`
+                    : 'Up to 30+ players live · Zero signup'}
+                </p>
               </div>
               <button
                 type="button"
                 onClick={() => setRoomModalOpen(false)}
                 aria-label="Close"
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-zinc-300 hover:bg-white/20"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-zinc-300 hover:bg-white/20"
               >
                 <X size={15} />
               </button>
             </div>
+
+            {pendingGame && (
+              <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-2.5">
+                <img src={pendingGame.img} alt={pendingGame.title} className="h-12 w-12 shrink-0 rounded-xl object-cover" />
+                <div className="min-w-0 text-xs">
+                  <div className="truncate font-bold text-white">{pendingGame.title}</div>
+                  <div className="text-[11px] text-zinc-400">
+                    {pendingGame.min >= 3 ? `Best with ${pendingGame.min}+ players` : `${pendingGame.min === 2 && pendingGame.max === 2 ? '2-player duel' : '1–30 players'}`}
+                  </div>
+                </div>
+              </div>
+            )}
 
             <button
               type="button"
               onClick={createRoom}
               className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-orange-500 px-4 text-sm font-bold text-white transition hover:bg-orange-600"
             >
-              <Plus size={16} /> Create Private Room
+              <Plus size={16} /> {pendingGame ? `Create Room for ${pendingGame.title}` : 'Create Private Room'}
             </button>
+
+            {pendingGame && (pendingGame.soloTry || pendingGame.soloTo) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setRoomModalOpen(false);
+                  nav(pendingGame.soloTo || `/try/${pendingGame.id}`);
+                }}
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/8 px-4 text-xs font-bold text-white transition hover:bg-white/15"
+              >
+                <Play size={13} /> {pendingGame.soloLabel || 'Try Solo First'} · No Room Needed
+              </button>
+            )}
 
             <div className="flex items-center gap-2 text-[10px] text-zinc-500">
               <span className="h-px flex-1 bg-white/10" /> OR JOIN WITH CODE <span className="h-px flex-1 bg-white/10" />

@@ -5,6 +5,7 @@ import { isSoundOn, setSoundOn } from './lib/sfx.js';
 import { AVATARS, getProfile, saveProfile } from './lib/profile.js';
 import Home from './pages/Home.jsx';
 import RoomPage from './pages/RoomPage.jsx';
+import SoloTryPage from './pages/SoloTryPage.jsx';
 import PrivacyPage from './pages/PrivacyPage.jsx';
 import { trackEvent, trackVisitOnce } from './lib/analytics.js';
 import Game2048 from './games/Game2048.jsx';
@@ -145,6 +146,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/room/:code" element={<RoomPage />} />
+          <Route path="/try/:gameId" element={<SoloTryPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/bagchal" element={<GameBagchal />} />
           <Route path="/connect-four" element={<GameConnectFour />} />

@@ -863,6 +863,13 @@ function checkTttWinner(b) {
   return null;
 }
 
+const IDLE_TTL_MS = 2 * 60 * 60 * 1000; // Keep hibernated room for 2h, then auto-wipe storage
+const SOLO_LAUNCHABLE_GAMES = new Set([
+  'tankwar', 'kartrace', 'rash', 'arena', 'typing',
+  'nblitz', 'trivia', 'reaction', 'highlow', 'stroop',
+  'targets', 'mduel', 'deeptalk', 'dice3d', 'wheel3d',
+]);
+
 export class GameRoom {
   constructor(state, env) {
     this.state = state;
@@ -872,10 +879,100 @@ export class GameRoom {
     this.bags = new Map();
     this.hostId = null;
     this.game = 'lobby';
+    this.pendingGame = null;
     this.chat = [];
     this.gameState = {};
     this.timers = [];
     this.lastImpostorIds = [];
+    this._loaded = false;
+    this._saveTimer = null;
+  }
+
+  async ensureLoaded() {
+    if (this._loaded) return;
+    this._loaded = true;
+    try {
+      const snap = await this.state.storage.get('room');
+      if (!snap || typeof snap !== 'object') return;
+      this.hostId = snap.hostId || null;
+      this.game = snap.game && VALID_GAMES.has(snap.game) ? snap.game : 'lobby';
+      this.pendingGame = snap.pendingGame && VALID_GAMES.has(snap.pendingGame) ? snap.pendingGame : null;
+      this.chat = Array.isArray(snap.chat) ? snap.chat.slice(-25) : [];
+      this.gameState = snap.gameState && typeof snap.gameState === 'object' ? snap.gameState : {};
+      this.lastImpostorIds = Array.isArray(snap.lastImpostorIds) ? snap.lastImpostorIds : [];
+      this.players = new Map();
+      const now = Date.now();
+      for (const pl of Array.isArray(snap.players) ? snap.players : []) {
+        if (!pl?.id) continue;
+        this.players.set(pl.id, {
+          ...pl,
+          connected: false,
+          inVoice: false,
+          speaking: false,
+          disconnectedAt: pl.disconnectedAt || now,
+        });
+      }
+    } catch { /* ignore corrupted snapshot */ }
+  }
+
+  buildSnapshot() {
+    const gs = { ...(this.gameState || {}) };
+    // Keep snapshots compact (never bloat storage with huge stroke arrays)
+    if (Array.isArray(gs.strokes) && gs.strokes.length > 200) {
+      gs.strokes = gs.strokes.slice(-200);
+    }
+    const players = [...this.players.values()].slice(0, 40).map((p) => ({
+      id: p.id, name: p.name, avatar: p.avatar, score: p.score || 0, wins: p.wins || 0,
+      mood: p.mood || '', connected: Boolean(p.connected), lastSeen: p.lastSeen || 0,
+      disconnectedAt: p.disconnectedAt || null,
+    }));
+    return {
+      hostId: this.hostId,
+      game: this.game,
+      pendingGame: this.pendingGame,
+      chat: this.chat.slice(-25),
+      gameState: gs,
+      players,
+      lastImpostorIds: this.lastImpostorIds,
+      updatedAt: Date.now(),
+    };
+  }
+
+  scheduleSave() {
+    if (this._saveTimer) return;
+    this._saveTimer = setTimeout(() => {
+      this._saveTimer = null;
+      this.saveNow();
+    }, 1500);
+  }
+
+  async saveNow() {
+    if (this._saveTimer) {
+      clearTimeout(this._saveTimer);
+      this._saveTimer = null;
+    }
+    try {
+      if (this.players.size === 0 && this.game === 'lobby' && !this.pendingGame) {
+        await this.state.storage.delete('room');
+        return;
+      }
+      await this.state.storage.put('room', this.buildSnapshot());
+    } catch { /* ignore storage errors */ }
+  }
+
+  async alarm() {
+    await this.ensureLoaded();
+    if (this.sessions.size > 0 || this.connectedPlayers().length > 0) return;
+    this.clearTimers();
+    this.players.clear();
+    this.chat = [];
+    this.game = 'lobby';
+    this.pendingGame = null;
+    this.gameState = {};
+    this.hostId = null;
+    try {
+      await this.state.storage.delete('room');
+    } catch { /* ignore */ }
   }
 
   /**
@@ -1040,11 +1137,12 @@ export class GameRoom {
         .join('');
       delete gs.word;
     }
-    return { hostId: this.hostId, game: this.game, players, chat: this.chat.slice(-25), gameState: gs };
+    return { hostId: this.hostId, game: this.game, pendingGame: this.pendingGame || null, players, chat: this.chat.slice(-25), gameState: gs };
   }
 
   broadcastState() {
     const base = this.publicState();
+    this.scheduleSave();
     for (const [ws, pid] of this.sessions.entries()) {
       const payload = { type: 'state', ...base };
       if (this.game === 'draw' && this.gameState.drawerId === pid) {
@@ -1863,6 +1961,14 @@ export class GameRoom {
       }
     }
 
+    // If room is now empty, pause all timers, save snapshot so nothing is lost on refresh, and schedule idle cleanup.
+    if (remaining.length === 0) {
+      this.clearTimers();
+      this.state.waitUntil?.(this.saveNow());
+      this.state.waitUntil?.(this.state.storage.setAlarm?.(Date.now() + IDLE_TTL_MS));
+      return;
+    }
+
     // Re-check stalled voting games so dropping ghosts never freeze a round!
     this.recheckRoundCompletion();
     this.broadcastState();
@@ -2297,7 +2403,16 @@ export class GameRoom {
     }
 
     if (msg.type === 'select_game' && pid === this.hostId) {
-      if (VALID_GAMES.has(msg.game)) this.startGame(msg.game);
+      if (VALID_GAMES.has(msg.game)) {
+        this.pendingGame = null;
+        this.startGame(msg.game);
+      }
+      return;
+    }
+
+    if (msg.type === 'clear_pending_game' && pid === this.hostId) {
+      this.pendingGame = null;
+      this.broadcastState();
       return;
     }
 
@@ -3810,9 +3925,10 @@ export class GameRoom {
   }
 
   async fetch(request) {
+    await this.ensureLoaded();
     const url = new URL(request.url);
     if (request.headers.get('Upgrade') !== 'websocket') {
-      return new Response(JSON.stringify({ ok: true, players: this.connectedPlayers().length, game: this.game }), {
+      return new Response(JSON.stringify({ ok: true, players: this.connectedPlayers().length, game: this.game, pendingGame: this.pendingGame || null }), {
         headers: { ...CORS, 'Content-Type': 'application/json' },
       });
     }
@@ -3820,10 +3936,15 @@ export class GameRoom {
     const [client, server] = Object.values(pair);
     server.accept();
 
+    // Cancel any pending idle cleanup alarm because a player is active.
+    this.state.waitUntil?.(this.state.storage.deleteAlarm?.());
+
     this.pruneStalePlayers();
     const pid = String(url.searchParams.get('pid') || crypto.randomUUID()).slice(0, 36);
     const name = String(url.searchParams.get('name') || 'Guest').trim().slice(0, 20) || 'Guest';
     const avatar = String(url.searchParams.get('avatar') || '🎮').slice(0, 4);
+    const wantedGameRaw = String(url.searchParams.get('game') || '').trim().toLowerCase();
+    const wantedGame = wantedGameRaw && wantedGameRaw !== 'lobby' && VALID_GAMES.has(wantedGameRaw) ? wantedGameRaw : null;
 
     if (!this.players.has(pid)) {
       this.players.set(pid, { id: pid, name, avatar, score: 0, wins: 0, connected: true, lastSeen: Date.now(), disconnectedAt: null });
@@ -3836,7 +3957,18 @@ export class GameRoom {
     if (!this.hostId || !this.players.get(this.hostId)?.connected) this.hostId = pid;
 
     this.sessions.set(server, pid);
-    this.broadcastState();
+
+    // Preserve the game the creator selected before creating the room!
+    if (wantedGame && this.game === 'lobby' && pid === this.hostId && !this.pendingGame) {
+      if (SOLO_LAUNCHABLE_GAMES.has(wantedGame)) {
+        this.startGame(wantedGame);
+      } else {
+        this.pendingGame = wantedGame;
+        this.broadcastState();
+      }
+    } else {
+      this.broadcastState();
+    }
 
     server.addEventListener('message', (ev) => {
       try { this.handleMessage(server, pid, JSON.parse(ev.data)); } catch { /* ignore */ }
