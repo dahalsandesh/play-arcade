@@ -306,7 +306,8 @@ export function TugGame({ room, pid, send }) {
 export function ImpostorGame({ room, pid, impostorRole, send }) {
   const gs = room.gameState || {};
   const isHost = room.hostId === pid;
-  const cfg = gs.config || { impostorCount: 1, maxRounds: 3, hintMode: 'off', tieRule: 'skip', answerSec: 30, voteSec: 20 };
+  const cfg = gs.config || { impostorCount: 1, maxRounds: 3, hintMode: 'off', tieRule: 'skip', answerSec: 15, voteSec: 20, lastChance: true, category: 'all' };
+  const hostPlayer = room.players.find((p) => p.id === room.hostId);
   const votes = gs.votes || {};
   const myVote = votes[pid];
   const aliveIds = gs.aliveIds || room.players.filter((p) => p.connected).map((p) => p.id);
@@ -320,6 +321,7 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
   const [rulesOpen, setRulesOpen] = useState(false);
   const [draftCfg, setDraftCfg] = useState(cfg);
   const [clueDraft, setClueDraft] = useState('');
+  const [finalGuess, setFinalGuess] = useState('');
   const [secsLeft, setSecsLeft] = useState(0);
   const capTimerRef = useRef(null);
 
@@ -332,9 +334,9 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
     if (capTimerRef.current) { clearTimeout(capTimerRef.current); capTimerRef.current = null; }
   }, [gs.phase, gs.round]);
 
-  // Live countdown timer for Answer (30s) and Voting (20s) phases
+  // Live countdown timer for Answer, Voting, and Impostor Last-Chance Guess phases
   useEffect(() => {
-    if ((gs.phase !== 'answer' && gs.phase !== 'voting') || !gs.endsAt) {
+    if ((gs.phase !== 'answer' && gs.phase !== 'voting' && gs.phase !== 'impostor_guess') || !gs.endsAt) {
       setSecsLeft(0);
       return undefined;
     }
@@ -372,19 +374,19 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
 
   const votedCount = Object.keys(votes).filter((id) => aliveOnline.includes(id)).length;
   const lr = gs.lastRound;
-  const phaseMax = gs.phase === 'voting' ? (cfg.voteSec || 20) : (cfg.answerSec || 30);
+  const phaseMax = gs.phase === 'impostor_guess' ? 15 : gs.phase === 'voting' ? (cfg.voteSec || 20) : (cfg.answerSec || 15);
 
   return (
     <div className="space-y-4">
       {/* Clean 4-Step Phase Stepper so everyone instantly knows the flow */}
       <div className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto text-[10px] font-black uppercase tracking-wider">
         {[
-          ['answer', '1. Clues (Turn by Turn)'],
+          ['answer', '1. Clues'],
           ['voting', '2. Vote'],
-          ['round_result', '3. Tally'],
+          ['impostor_guess', '3. Final Guess'],
           ['reveal', '4. Winner'],
         ].map(([k, label]) => {
-          const active = gs.phase === k;
+          const active = gs.phase === k || (k === 'voting' && gs.phase === 'round_result');
           return (
             <span
               key={k}
@@ -405,25 +407,29 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-2">
             <span className="text-amber-300">🕵️ R{gs.round || 1}/{cfg.maxRounds}</span>
-            <span className={gs.phase === 'voting' ? 'text-rose-400' : 'text-emerald-400'}>
-              {gs.phase === 'answer' ? '🗣️ CLUE TIME' : gs.phase === 'voting' ? '🗳️ VOTE NOW' : gs.phase === 'round_result' ? 'RESULT' : 'GAME OVER'}
+            <span className={gs.phase === 'voting' || gs.phase === 'impostor_guess' ? 'text-rose-400' : 'text-emerald-400'}>
+              {gs.phase === 'answer' ? '🗣️ CLUES' : gs.phase === 'voting' ? '🗳️ VOTE' : gs.phase === 'impostor_guess' ? '🎯 LAST CHANCE' : gs.phase === 'round_result' ? 'RESULT' : 'DONE'}
             </span>
             <span className="text-zinc-400">· {aliveOnline.length} alive</span>
           </span>
           <div className="flex items-center gap-2">
-            {(gs.phase === 'answer' || gs.phase === 'voting') && gs.endsAt && (
+            {(gs.phase === 'answer' || gs.phase === 'voting' || gs.phase === 'impostor_guess') && gs.endsAt && (
               <span className={`font-mono-num rounded-full px-2.5 py-0.5 text-[11px] font-black ${secsLeft <= 8 ? 'bg-rose-600 text-white' : 'bg-white/15 text-amber-300'}`}>
                 {secsLeft}s
               </span>
             )}
-            {isHost && (
-              <button type="button" onClick={() => setRulesOpen((v) => !v)} className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[10px] hover:bg-white/20">
+            {isHost ? (
+              <button type="button" onClick={() => setRulesOpen((v) => !v)} className="inline-flex items-center gap-1 rounded-full bg-amber-400/20 px-2.5 py-1 text-[10px] font-bold text-amber-200 hover:bg-amber-400/30">
                 <Settings2 size={11} /> Rules
               </button>
-            )}
+            ) : hostPlayer ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-2.5 py-0.5 text-[10px] font-bold text-amber-200">
+                👑 Host: {hostPlayer.name}
+              </span>
+            ) : null}
           </div>
         </div>
-        {(gs.phase === 'answer' || gs.phase === 'voting') && gs.endsAt && (
+        {(gs.phase === 'answer' || gs.phase === 'voting' || gs.phase === 'impostor_guess') && gs.endsAt && (
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15">
             <div
               className={`h-full rounded-full transition-all duration-200 ${gs.phase === 'voting' ? 'bg-rose-500' : secsLeft <= 8 ? 'bg-amber-400' : 'bg-emerald-400'}`}
@@ -484,6 +490,27 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
                 <option value={30}>30s</option>
               </select>
             </label>
+            <label className="space-y-1 font-semibold">
+              Category
+              <select value={draftCfg.category || 'all'} onChange={(e) => setDraftCfg((c) => ({ ...c, category: e.target.value }))} className="h-9 w-full rounded-lg border border-black/15 px-2">
+                <option value="all">All Mixed (78)</option>
+                <option value="Food & Drink">Food &amp; Drink</option>
+                <option value="Travel">Travel</option>
+                <option value="Outdoors">Outdoors</option>
+                <option value="Indoors">Indoors</option>
+                <option value="Work & Study">Work &amp; Study</option>
+                <option value="Leisure">Leisure</option>
+                <option value="Event">Event</option>
+                <option value="Public Place">Public Place</option>
+              </select>
+            </label>
+            <label className="space-y-1 font-semibold">
+              Last-Chance Guess
+              <select value={draftCfg.lastChance === false ? 'off' : 'on'} onChange={(e) => setDraftCfg((c) => ({ ...c, lastChance: e.target.value === 'on' }))} className="h-9 w-full rounded-lg border border-black/15 px-2">
+                <option value="on">On (15s Steal)</option>
+                <option value="off">Off</option>
+              </select>
+            </label>
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setRulesOpen(false)} className="rounded-full px-3 py-1.5 font-semibold text-zinc-500">Cancel</button>
@@ -495,7 +522,7 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
       )}
 
       {/* Secret Role Card — HOLD ONLY to peek (instant hide on release + 2.5s hard cap!) */}
-      {gs.phase === 'reveal' ? (
+      {gs.phase === 'impostor_guess' ? null : gs.phase === 'reveal' ? (
         <div className={`space-y-2 rounded-3xl p-6 text-center text-white shadow-xl ${gs.winner === 'crew' ? 'bg-gradient-to-br from-emerald-600 to-teal-700' : 'bg-gradient-to-br from-rose-600 to-purple-900'}`}>
           <div className="text-xs font-black uppercase tracking-widest text-amber-200">
             {gs.winner === 'crew' ? '🎉 CREW WINS!' : '😈 IMPOSTOR WINS!'}
@@ -505,6 +532,9 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
           </div>
           <div className="text-sm text-white/90">
             Secret location: <strong className="rounded-lg bg-black/25 px-2 py-0.5 text-amber-200">{gs.secretPlace}</strong>
+            {gs.impostorFinalGuess && (
+              <span className="ml-2 text-xs text-white/75">(Final guess: “{gs.impostorFinalGuess}”)</span>
+            )}
           </div>
           {(gs.history || []).length > 0 && (
             <div className="mt-3 space-y-1 rounded-2xl bg-black/25 p-3 text-left text-[11px]">
@@ -682,6 +712,46 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
                   </div>
                 )}
               </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Imposter.app Signature Twist: Caught Impostor's 15s Last-Chance Guess! */}
+      {gs.phase === 'impostor_guess' && (() => {
+        const caughtImp = room.players.find((p) => p.id === gs.caughtImpId);
+        const amCaught = gs.caughtImpId === pid;
+        return (
+          <div className="space-y-3 rounded-3xl border-4 border-[#18181b] bg-gradient-to-br from-rose-700 via-red-800 to-purple-950 p-6 text-center text-white shadow-2xl">
+            <div className="text-[11px] font-black uppercase tracking-widest text-amber-300">
+              🎯 LAST-CHANCE STEAL ({secsLeft}s left!)
+            </div>
+            <h2 className="font-display text-2xl font-black sm:text-3xl">
+              {amCaught ? 'You were caught! Guess the secret location to STEAL THE WIN!' : `${caughtImp?.avatar || ''} ${caughtImp?.name || 'Impostor'} was caught — guessing the word!`}
+            </h2>
+            {amCaught ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!finalGuess.trim()) return;
+                  send({ type: 'impostor_guess', guess: finalGuess.trim() });
+                  setFinalGuess('');
+                }}
+                className="mx-auto flex max-w-sm gap-2 pt-1"
+              >
+                <input
+                  autoFocus
+                  value={finalGuess}
+                  onChange={(e) => setFinalGuess(e.target.value)}
+                  placeholder="Type the secret location…"
+                  className="h-12 min-w-0 flex-1 rounded-xl bg-white px-4 text-base font-bold text-[#18181b] sm:text-sm"
+                />
+                <button type="submit" disabled={!finalGuess.trim()} className="rounded-xl bg-amber-400 px-5 text-xs font-black text-[#18181b] disabled:opacity-40">
+                  Steal!
+                </button>
+              </form>
+            ) : (
+              <div className="text-xs font-semibold text-rose-100">Shhh — don&apos;t say the location out loud!</div>
             )}
           </div>
         );

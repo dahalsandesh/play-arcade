@@ -908,6 +908,8 @@ export class GameRoom {
         this.advanceImpostorTurn(true);
       } else if (gs.phase === 'voting' && gs.endsAt && now > gs.endsAt + 1200) {
         this.resolveImpostorRound(false);
+      } else if (gs.phase === 'impostor_guess' && gs.endsAt && now > gs.endsAt + 1200) {
+        this.finishImpostorGuess('');
       }
     } else if (this.game === 'draw') {
       if (gs.phase === 'choosing' && gs.endsAt && now > gs.endsAt + 1500 && gs.wordChoices?.length) {
@@ -1448,8 +1450,14 @@ export class GameRoom {
       tieRule: rawCfg.tieRule === 'random' ? 'random' : 'skip',
       answerSec: [10, 15, 20, 30].includes(Number(rawCfg.answerSec)) ? Number(rawCfg.answerSec) : 15,
       voteSec: [15, 20, 30].includes(Number(rawCfg.voteSec)) ? Number(rawCfg.voteSec) : 20,
+      lastChance: rawCfg.lastChance !== false,
+      category: String(rawCfg.category || 'all'),
     };
-    const pick = this.drawUnique('impostor_places', IMPOSTOR_PLACES) || randFrom(IMPOSTOR_PLACES);
+    const catPool = config.category && config.category !== 'all'
+      ? IMPOSTOR_PLACES.filter((x) => x.hint === config.category)
+      : IMPOSTOR_PLACES;
+    const poolPlaces = catPool.length >= 4 ? catPool : IMPOSTOR_PLACES;
+    const pick = this.drawUnique(`impostor_places:${config.category}`, poolPlaces) || randFrom(poolPlaces);
     // Avoid picking the exact same impostor back-to-back whenever possible
     const pool = shuffle(online.map((p) => p.id));
     const freshPool = pool.filter((id) => !this.lastImpostorIds.includes(id));
@@ -1612,6 +1620,21 @@ export class GameRoom {
     const aliveCrew = (gs.aliveIds || []).filter((id) => !(gs.impostorIds || []).includes(id) && this.players.get(id)?.connected);
 
     if (aliveImps.length === 0) {
+      // Imposter.app signature twist: caught Impostor gets 1 dramatic Last-Chance Guess (15s) to steal the win!
+      if (gs.config?.lastChance !== false && ejectedId && (gs.impostorIds || []).includes(ejectedId)) {
+        gs.phase = 'impostor_guess';
+        gs.caughtImpId = ejectedId;
+        gs.endsAt = Date.now() + 15000;
+        this.addSystemMsg(`🎯 ${ejectedName} was caught! 15s LAST-CHANCE GUESS to steal the win!`);
+        const roundNow = gs.round;
+        this.timers.push(setTimeout(() => {
+          if (this.game === 'impostor' && this.gameState.phase === 'impostor_guess' && this.gameState.round === roundNow) {
+            this.finishImpostorGuess('');
+          }
+        }, 15000));
+        this.broadcastState();
+        return;
+      }
       gs.winner = 'crew';
       gs.phase = 'reveal';
       for (const pl of this.players.values()) {
@@ -1637,6 +1660,35 @@ export class GameRoom {
           : `Round ${gs.round}: ${outcome === 'tie' ? 'Vote tied' : 'Skipped'} — nobody ejected!`
       );
     }
+    this.broadcastState();
+  }
+
+  finishImpostorGuess(rawGuess = '') {
+    this.clearTimers();
+    const gs = this.gameState;
+    if (this.game !== 'impostor' || gs.phase !== 'impostor_guess') return;
+    const clean = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const guess = String(rawGuess || '').trim().slice(0, 40);
+    const stole = Boolean(guess) && clean(guess) === clean(gs.secretPlace);
+    gs.impostorFinalGuess = guess || '(no guess)';
+    if (stole) {
+      gs.winner = 'impostor';
+      for (const iid of (gs.impostorIds || [])) {
+        const imp = this.players.get(iid);
+        if (imp) { imp.score += 140; imp.wins += 1; }
+      }
+      this.addSystemMsg(`😱 IMPOSTOR STOLE THE WIN! Guessed "${gs.secretPlace}" correctly!`);
+    } else {
+      gs.winner = 'crew';
+      for (const pl of this.players.values()) {
+        if (!(gs.impostorIds || []).includes(pl.id) && pl.connected) {
+          pl.score += 80;
+          pl.wins += 1;
+        }
+      }
+      this.addSystemMsg(`🎉 CREW WINS! "${guess || '—'}" was wrong — it was "${gs.secretPlace}"!`);
+    }
+    gs.phase = 'reveal';
     this.broadcastState();
   }
 
@@ -3387,6 +3439,8 @@ export class GameRoom {
         } else {
           this.broadcastState();
         }
+      } else if (msg.type === 'impostor_guess' && gs.phase === 'impostor_guess' && (gs.impostorIds || []).includes(pid)) {
+        this.finishImpostorGuess(msg.guess);
       } else if (msg.type === 'impostor_end_round' && (gs.phase === 'voting' || gs.phase === 'answer') && pid === this.hostId) {
         this.resolveImpostorRound(false);
       } else if (msg.type === 'impostor_continue' && gs.phase === 'round_result') {

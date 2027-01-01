@@ -393,10 +393,16 @@ export default function RoomPage() {
         <div className="flex items-center gap-3">
           <span className={`h-2.5 w-2.5 rounded-full ${connected ? 'bg-emerald-500' : 'bg-amber-400'}`} />
           <div>
-            <div className="font-mono-num text-sm font-bold">ROOM {code}</div>
+            <div className="flex items-center gap-2">
+              <span className="font-mono-num text-sm font-bold">ROOM {code}</span>
+              {hostPlayer && (
+                <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black ${isHost ? 'bg-amber-400 text-[#18181b]' : 'bg-amber-100 text-amber-900'}`}>
+                  <Crown size={10} /> {isHost ? 'You are Host' : `Host: ${hostPlayer.name}`}
+                </span>
+              )}
+            </div>
             <div className="text-[11px] text-zinc-500">
               {connected ? `${onlineCount} online` : 'Reconnecting…'}
-              {isHost ? ' · You are Host' : hostPlayer ? ` · Host: ${hostPlayer.name}` : ''}
             </div>
           </div>
         </div>
@@ -524,8 +530,8 @@ export default function RoomPage() {
               )}
 
               {!isHost && (
-                <div className="text-[11px] font-semibold text-zinc-500">
-                  Tap any game below to <span className="font-bold text-orange-600">suggest</span> it to the host!
+                <div className="rounded-xl bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-900">
+                  Waiting for <strong className="font-black">👑 {hostPlayer?.avatar} {hostPlayer?.name || 'Host'}</strong> to launch a game — tap any card below to <span className="font-bold text-orange-600">suggest</span> it!
                 </div>
               )}
 
