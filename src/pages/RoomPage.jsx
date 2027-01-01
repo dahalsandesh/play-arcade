@@ -139,6 +139,8 @@ export default function RoomPage() {
   const [editingProfile, setEditingProfile] = useState(false);
   const [lobbyCat, setLobbyCat] = useState('all');
   const [suggestion, setSuggestion] = useState(null);
+  const [hostNotice, setHostNotice] = useState('');
+  const prevIsHostRef = useRef(false);
 
   const wsRef = useRef(null);
   const strokesRef = useRef([]);
@@ -183,6 +185,13 @@ export default function RoomPage() {
           lastCountRef.current = onlineNow;
           if (msg.game && msg.game !== lastGameRef.current && msg.game !== 'lobby') sfx.levelUp();
           lastGameRef.current = msg.game || 'lobby';
+          const nowHost = msg.hostId === profileRef.current.id;
+          if (nowHost && !prevIsHostRef.current && (msg.players || []).filter((p) => p.connected).length > 1) {
+            sfx.levelUp();
+            setHostNotice('👑 You are now the room host!');
+            setTimeout(() => setHostNotice(''), 4000);
+          }
+          prevIsHostRef.current = nowHost;
           setRoom(msg);
           if (msg.secretWord) setSecretWord(msg.secretWord);
           else if (msg.game !== 'draw' && msg.game !== 'emoji') setSecretWord('');
@@ -361,6 +370,8 @@ export default function RoomPage() {
   }
 
   const isHost = room?.hostId === profile.id;
+  const hostPlayer = (room?.players || []).find((p) => p.id === room?.hostId);
+  const hostMissing = Boolean(room) && (!hostPlayer || !hostPlayer.connected);
   const players = [...(room?.players || [])].sort((a, b) => b.score - a.score);
   const onlineCount = players.filter((p) => p.connected).length;
 
@@ -383,10 +394,18 @@ export default function RoomPage() {
           <span className={`h-2.5 w-2.5 rounded-full ${connected ? 'bg-emerald-500' : 'bg-amber-400'}`} />
           <div>
             <div className="font-mono-num text-sm font-bold">ROOM {code}</div>
-            <div className="text-[11px] text-zinc-500">{connected ? `${onlineCount} online` : 'Connecting…'} {isHost ? '· You are Host' : ''}</div>
+            <div className="text-[11px] text-zinc-500">
+              {connected ? `${onlineCount} online` : 'Reconnecting…'}
+              {isHost ? ' · You are Host' : hostPlayer ? ` · Host: ${hostPlayer.name}` : ''}
+            </div>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {hostMissing && (
+            <button type="button" onClick={() => { sfx.pop(); send({ type: 'claim_host' }); }} className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-3 py-1.5 text-xs font-black text-[#18181b] shadow-sm">
+              <Crown size={12} /> Claim Host
+            </button>
+          )}
           <button type="button" onClick={copyInvite} className="inline-flex items-center gap-1.5 rounded-full bg-[#18181b] px-3.5 py-1.5 text-xs font-bold text-white">
             {copied ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
             {copied ? 'Invite Copied!' : 'Copy Invite Link'}
@@ -428,6 +447,13 @@ export default function RoomPage() {
           </div>
           <button type="submit" disabled={!nameInput.trim()} className="rounded-lg bg-[#18181b] px-3.5 py-2 font-bold text-white disabled:opacity-40">Save</button>
         </form>
+      )}
+
+      {/* Host Promotion Toast */}
+      {hostNotice && (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2 text-center text-xs font-black text-amber-950 shadow-sm">
+          {hostNotice}
+        </div>
       )}
 
       {/* Floating Animated Reactions & Partner Nudge Banner */}
@@ -657,8 +683,12 @@ export default function RoomPage() {
                       </span>
                       <span className="min-w-0">
                         <span className="flex items-center gap-1">
-                          <span className="max-w-[108px] truncate">{p.name}</span>
-                          {p.id === room?.hostId && <Crown size={11} className="shrink-0 text-amber-500" />}
+                          <span className="max-w-[96px] truncate">{p.name}</span>
+                          {p.id === room?.hostId && (
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-black text-amber-800">
+                              <Crown size={9} /> HOST
+                            </span>
+                          )}
                           {p.inVoice && <Mic size={10} className={p.muted ? 'text-zinc-400' : 'text-emerald-600'} />}
                         </span>
                         {p.mood && <span className="block text-[10px] font-medium text-pink-600">{p.mood}</span>}

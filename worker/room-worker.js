@@ -877,6 +877,64 @@ export class GameRoom {
     return [...this.players.values()].filter((p) => p.connected);
   }
 
+  /**
+   * Hard invariant: a room with >= 1 live WebSocket ALWAYS has a connected host.
+   * Auto-promotes the next active player if the previous host left, went stale, or lost socket.
+   */
+  ensureHost() {
+    const activeIds = new Set(this.sessions.values());
+    const cur = this.hostId ? this.players.get(this.hostId) : null;
+    if (cur && cur.connected && activeIds.has(this.hostId)) return this.hostId;
+    const prevId = this.hostId;
+    const next = [...this.players.values()].find((p) => p.connected && activeIds.has(p.id))
+      || this.connectedPlayers()[0]
+      || null;
+    this.hostId = next?.id || null;
+    if (this.hostId && this.hostId !== prevId && prevId) {
+      this.addSystemMsg(`👑 ${next.avatar} ${next.name} is now the host!`);
+    }
+    return this.hostId;
+  }
+
+  /**
+   * Watchdog invoked on heartbeats/messages so a dropped DO timer can never leave a game stuck at 0s.
+   */
+  checkExpiredTimers() {
+    const now = Date.now();
+    const gs = this.gameState;
+    if (!gs) return;
+    if (this.game === 'impostor') {
+      if (gs.phase === 'answer' && gs.endsAt && now > gs.endsAt + 1200) {
+        this.advanceImpostorTurn(true);
+      } else if (gs.phase === 'voting' && gs.endsAt && now > gs.endsAt + 1200) {
+        this.resolveImpostorRound(false);
+      }
+    } else if (this.game === 'draw') {
+      if (gs.phase === 'choosing' && gs.endsAt && now > gs.endsAt + 1500 && gs.wordChoices?.length) {
+        this.lockDrawWord(gs.wordChoices[0]);
+      } else if (gs.phase === 'drawing' && gs.endsAt && now > gs.endsAt + 1500 && gs.word) {
+        gs.lastWord = gs.word;
+        gs.phase = 'reveal';
+        this.broadcastState();
+      }
+    } else if (this.game === 'taboo') {
+      if (gs.phase === 'playing' && gs.endsAt && now > gs.endsAt + 1500 && gs.word) {
+        gs.lastWord = gs.word;
+        gs.lastResult = "Time's up!";
+        gs.phase = 'reveal';
+        this.broadcastState();
+      }
+    } else if (this.game === 'bomb') {
+      if (gs.phase === 'ticking' && gs.explodesAt && now > gs.explodesAt + 1500) {
+        const hp = this.players.get(gs.holderId);
+        gs.boomName = hp?.name || 'Someone';
+        gs.phase = 'boom';
+        for (const pl of this.connectedPlayers()) if (pl.id !== gs.holderId) pl.score += 30;
+        this.broadcastState();
+      }
+    }
+  }
+
   send(ws, obj) {
     try { ws.send(JSON.stringify(obj)); } catch { /* ignore */ }
   }
@@ -889,6 +947,7 @@ export class GameRoom {
   }
 
   publicState() {
+    this.ensureHost();
     const players = [...this.players.values()].map((p) => ({
       id: p.id, name: p.name, avatar: p.avatar, score: p.score, wins: p.wins, connected: p.connected,
       mood: p.mood || '',
@@ -1925,13 +1984,29 @@ export class GameRoom {
     p.lastSeen = Date.now();
     p.connected = true;
     this.pruneStalePlayers();
+    this.ensureHost();
+    this.checkExpiredTimers();
     if (msg.type === 'ping') { this.send(ws, { type: 'pong' }); return; }
 
+    // Emergency host claim if current host is missing, disconnected, or idle > 22s
+    if (msg.type === 'claim_host') {
+      const curHost = this.hostId ? this.players.get(this.hostId) : null;
+      const hostStale = !curHost || !curHost.connected || (curHost.lastSeen && Date.now() - curHost.lastSeen > 22000);
+      if (hostStale || !this.hostId) {
+        this.hostId = pid;
+        this.addSystemMsg(`👑 ${p.avatar} ${p.name} took over as host!`);
+        this.broadcastState();
+      }
+      return;
+    }
+
+    this.ensureHost();
+    const hostName = this.players.get(this.hostId)?.name || 'Guest';
     if (msg.type === 'transfer_host' && pid === this.hostId && msg.targetId && msg.targetId !== pid) {
       const target = this.players.get(String(msg.targetId));
       if (target && target.connected) {
         this.hostId = target.id;
-        this.addSystemMsg(`👑 ${p.name} passed host to ${target.avatar} ${target.name}!`);
+        this.addSystemMsg(`👑 ${hostName} passed host to ${target.avatar} ${target.name}!`);
         this.broadcastState();
       }
       return;
@@ -3273,10 +3348,11 @@ export class GameRoom {
       return;
     }
 
-    // --- OFFICE IMPOSTOR (Hold-to-Peek, 30s Clue -> 20s Voting, Multi-Round Rules!) ---
+    // --- OFFICE IMPOSTOR (Hold-to-Peek, Turn-by-Turn -> Voting, Multi-Round Rules!) ---
     if (this.game === 'impostor') {
       const gs = this.gameState;
-      if (msg.type === 'impostor_config' && pid === this.hostId) {
+      const activeHost = this.ensureHost();
+      if (msg.type === 'impostor_config' && pid === activeHost) {
         this.startImpostorMatch(msg.config || {});
       } else if (msg.type === 'impostor_turn_done' && gs.phase === 'answer' && (pid === gs.currentTurnId || pid === this.hostId)) {
         const cleanClue = String(msg.clue || '').trim().slice(0, 60);

@@ -376,6 +376,30 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
 
   return (
     <div className="space-y-4">
+      {/* Clean 4-Step Phase Stepper so everyone instantly knows the flow */}
+      <div className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto text-[10px] font-black uppercase tracking-wider">
+        {[
+          ['answer', '1. Clues (Turn by Turn)'],
+          ['voting', '2. Vote'],
+          ['round_result', '3. Tally'],
+          ['reveal', '4. Winner'],
+        ].map(([k, label]) => {
+          const active = gs.phase === k;
+          return (
+            <span
+              key={k}
+              className={`shrink-0 rounded-full px-2.5 py-1 transition ${
+                active
+                  ? 'bg-[#18181b] text-amber-300 shadow-sm'
+                  : 'bg-white text-zinc-400 ring-1 ring-black/8'
+              }`}
+            >
+              {label}
+            </span>
+          );
+        })}
+      </div>
+
       {/* Round Header + Phase Timer + Rules */}
       <div className="space-y-1.5 rounded-2xl bg-[#18181b] px-4 py-2.5 text-xs font-bold text-white">
         <div className="flex flex-wrap items-center justify-between gap-2">
