@@ -442,11 +442,12 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
               </select>
             </label>
             <label className="space-y-1 font-semibold">
-              Clue Deadline
+              Per-Turn Clue Time
               <select value={draftCfg.answerSec} onChange={(e) => setDraftCfg((c) => ({ ...c, answerSec: Number(e.target.value) }))} className="h-9 w-full rounded-lg border border-black/15 px-2">
-                <option value={20}>20s</option>
-                <option value={30}>30s (Default)</option>
-                <option value={45}>45s</option>
+                <option value={10}>10s / player</option>
+                <option value={15}>15s / player (Default)</option>
+                <option value={20}>20s / player</option>
+                <option value={30}>30s / player</option>
               </select>
             </label>
             <label className="space-y-1 font-semibold">
@@ -543,24 +544,79 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
         </button>
       )}
 
-      {/* Phase 1: 30s Answer / Clue Deadline */}
-      {gs.phase === 'answer' && (
-        <div className="space-y-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-center text-xs text-emerald-950">
-          <div className="font-display text-lg font-bold">🗣️ Give Your 1-Line Clue Before Time Runs Out!</div>
-          <p className="text-[11px] text-emerald-800">
-            Speak on Live Voice or drop a clue in Room Chat. Voting unlocks automatically in <strong className="font-mono-num">{secsLeft}s</strong>!
-          </p>
-          {isHost && (
-            <button
-              type="button"
-              onClick={() => send({ type: 'impostor_start_vote' })}
-              className="rounded-full bg-[#18181b] px-4 py-1.5 text-[11px] font-bold text-white"
-            >
-              Skip to Voting Now →
-            </button>
-          )}
-        </div>
-      )}
+      {/* Phase 1: Turn-by-Turn Clue Queue with Per-Turn Deadline */}
+      {gs.phase === 'answer' && (() => {
+        const turnOrder = gs.turnOrder || aliveOnline;
+        const turnIdx = gs.turnIdx || 0;
+        const curPlayer = room.players.find((p) => p.id === gs.currentTurnId);
+        const isMyTurn = gs.currentTurnId === pid;
+        return (
+          <div className="space-y-3 rounded-2xl border-2 border-emerald-300 bg-emerald-50 p-4 text-xs text-emerald-950">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-display text-lg font-bold">
+                {isMyTurn
+                  ? `🔥 YOUR TURN! Give 1 clue (${secsLeft}s)`
+                  : `🗣️ ${curPlayer?.avatar || ''} ${curPlayer?.name || 'Player'}'s turn (${secsLeft}s)`}
+              </div>
+              <span className="font-mono-num rounded-full bg-emerald-200 px-2.5 py-0.5 text-[10px] font-black text-emerald-950">
+                Turn {Math.min(turnOrder.length, turnIdx + 1)}/{turnOrder.length}
+              </span>
+            </div>
+
+            {/* Turn Order Chips */}
+            <div className="flex flex-wrap gap-1.5">
+              {turnOrder.map((id, i) => {
+                const pl = room.players.find((p) => p.id === id);
+                if (!pl) return null;
+                const done = i < turnIdx;
+                const active = i === turnIdx;
+                const clueText = gs.clues?.[id];
+                return (
+                  <div
+                    key={id}
+                    className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-bold transition ${
+                      active
+                        ? 'border-emerald-600 bg-[#18181b] text-amber-300 shadow-sm'
+                        : done
+                          ? 'border-emerald-200 bg-white/80 text-emerald-800'
+                          : 'border-black/10 bg-white/50 text-zinc-500'
+                    }`}
+                  >
+                    <span>{done ? '✅' : active ? '🔥' : `${i + 1}.`} {pl.avatar} {pl.name}</span>
+                    {clueText && <span className="ml-1 font-normal opacity-80">· “{clueText}”</span>}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <span className="text-[11px] text-emerald-800">
+                {isMyTurn ? 'Speak on voice or type in Room Chat — advances automatically!' : 'Listen closely for the Impostor’s bluff…'}
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {(isMyTurn || isHost) && (
+                  <button
+                    type="button"
+                    onClick={() => { sfx.pop(); send({ type: 'impostor_turn_done' }); }}
+                    className="rounded-full bg-emerald-600 px-4 py-1.5 text-[11px] font-black text-white shadow-sm active:scale-95"
+                  >
+                    {isMyTurn ? 'Done · Next Turn →' : 'Skip Turn →'}
+                  </button>
+                )}
+                {isHost && (
+                  <button
+                    type="button"
+                    onClick={() => send({ type: 'impostor_start_vote' })}
+                    className="rounded-full bg-[#18181b] px-3.5 py-1.5 text-[11px] font-bold text-white"
+                  >
+                    Vote Now
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Per-Round Vote Tally Screen */}
       {gs.phase === 'round_result' && lr && (

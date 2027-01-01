@@ -1387,7 +1387,7 @@ export class GameRoom {
       maxRounds: [2, 3, 4].includes(Number(rawCfg.maxRounds)) ? Number(rawCfg.maxRounds) : 3,
       hintMode: rawCfg.hintMode === 'vague' ? 'vague' : 'off',
       tieRule: rawCfg.tieRule === 'random' ? 'random' : 'skip',
-      answerSec: [20, 30, 45].includes(Number(rawCfg.answerSec)) ? Number(rawCfg.answerSec) : 30,
+      answerSec: [10, 15, 20, 30].includes(Number(rawCfg.answerSec)) ? Number(rawCfg.answerSec) : 15,
       voteSec: [15, 20, 30].includes(Number(rawCfg.voteSec)) ? Number(rawCfg.voteSec) : 20,
     };
     const pick = this.drawUnique('impostor_places', IMPOSTOR_PLACES) || randFrom(IMPOSTOR_PLACES);
@@ -1398,7 +1398,7 @@ export class GameRoom {
     this.lastImpostorIds = chosen;
 
     this.gameState = {
-      phase: 'answer', // 'answer' (30s clue deadline) -> 'voting' (20s vote deadline) -> 'round_result' -> 'reveal'
+      phase: 'answer', // 'answer' (turn-by-turn clue deadline) -> 'voting' (vote deadline) -> 'round_result' -> 'reveal'
       round: 1,
       config,
       aliveIds: online.map((p) => p.id),
@@ -1407,6 +1407,10 @@ export class GameRoom {
       impostorId: chosen[0] || null,
       secretPlace: pick.place,
       secretHint: pick.hint,
+      turnOrder: [],
+      turnIdx: 0,
+      currentTurnId: null,
+      clues: {},
       votes: {},
       voteOrder: shuffle(online.map((p) => p.id)),
       history: [],
@@ -1414,25 +1418,61 @@ export class GameRoom {
       winner: null, // 'crew' | 'impostor'
       endsAt: null,
     };
-    this.addSystemMsg(`🕵️ Impostor Match started! Round 1/${config.maxRounds} · ${config.answerSec}s clue time!`);
+    this.addSystemMsg(`🕵️ Impostor Match started! Round 1/${config.maxRounds} · Turn-by-turn (${config.answerSec}s each)`);
     this.startImpostorAnswerPhase();
   }
 
   startImpostorAnswerPhase() {
     this.clearTimers();
     const gs = this.gameState;
-    const sec = gs.config?.answerSec || 30;
+    const aliveOnline = (gs.aliveIds || []).filter((id) => this.players.get(id)?.connected);
     gs.phase = 'answer';
     gs.votes = {};
-    gs.voteOrder = shuffle((gs.aliveIds || []).filter((id) => this.players.get(id)?.connected));
-    gs.endsAt = Date.now() + sec * 1000;
+    gs.clues = {};
+    gs.turnOrder = shuffle(aliveOnline);
+    gs.turnIdx = 0;
+    gs.voteOrder = shuffle(aliveOnline);
+    this.startImpostorTurn();
+  }
+
+  startImpostorTurn() {
+    this.clearTimers();
+    const gs = this.gameState;
+    // Skip any players who disconnected or were eliminated mid-round
+    while (gs.turnIdx < (gs.turnOrder || []).length) {
+      const cand = gs.turnOrder[gs.turnIdx];
+      if ((gs.aliveIds || []).includes(cand) && this.players.get(cand)?.connected) break;
+      gs.turnIdx += 1;
+    }
+    if (gs.turnIdx >= (gs.turnOrder || []).length) {
+      this.startImpostorVotingPhase();
+      return;
+    }
+    const sec = gs.config?.answerSec || 15;
+    const turnId = gs.turnOrder[gs.turnIdx];
     const roundNow = gs.round;
+    const idxNow = gs.turnIdx;
+    gs.currentTurnId = turnId;
+    gs.endsAt = Date.now() + sec * 1000;
+    const tp = this.players.get(turnId);
+    this.addSystemMsg(`🗣️ ${tp?.avatar || ''} ${tp?.name || 'Player'}'s turn to give a clue (${sec}s)!`);
     this.broadcastState();
     this.timers.push(setTimeout(() => {
-      if (this.game === 'impostor' && this.gameState.phase === 'answer' && this.gameState.round === roundNow) {
-        this.startImpostorVotingPhase();
+      if (this.game === 'impostor' && this.gameState.phase === 'answer' && this.gameState.round === roundNow && this.gameState.turnIdx === idxNow) {
+        this.advanceImpostorTurn(true);
       }
     }, sec * 1000));
+  }
+
+  advanceImpostorTurn(timedOut = false) {
+    this.clearTimers();
+    const gs = this.gameState;
+    if (this.game !== 'impostor' || gs.phase !== 'answer') return;
+    if (timedOut && gs.currentTurnId && !gs.clues[gs.currentTurnId]) {
+      gs.clues[gs.currentTurnId] = '⏱️ (passed)';
+    }
+    gs.turnIdx = (gs.turnIdx || 0) + 1;
+    this.startImpostorTurn();
   }
 
   startImpostorVotingPhase() {
@@ -1558,7 +1598,13 @@ export class GameRoom {
       }
     }
     const remaining = this.connectedPlayers();
-    if (this.hostId === pid) this.hostId = remaining[0]?.id || null;
+    if (this.hostId === pid) {
+      this.hostId = remaining[0]?.id || null;
+      if (this.hostId) {
+        const nh = this.players.get(this.hostId);
+        this.addSystemMsg(`👑 ${nh?.avatar || ''} ${nh?.name || 'Player'} is now the host!`);
+      }
+    }
     if (reason === 'stale') this.addSystemMsg(`⚠️ ${p.name} lost connection.`);
     if (reason === 'kicked') {
       this.addSystemMsg(`🚪 ${p.name} was removed by host.`);
@@ -1593,6 +1639,9 @@ export class GameRoom {
     if (this.game === 'taboo' && this.gameState.giverId === pid && this.gameState.phase === 'playing' && remaining.length) {
       this.gameState.giverId = remaining[0].id;
       this.addSystemMsg(`${remaining[0].name} took over Taboo card!`);
+    }
+    if (this.game === 'impostor' && this.gameState.phase === 'answer' && this.gameState.currentTurnId === pid && remaining.length) {
+      this.advanceImpostorTurn(true);
     }
     if (['hockey', 'checkers', 'dots'].includes(this.game) && remaining.length) {
       if (this.gameState.p1 === pid) {
@@ -1878,6 +1927,16 @@ export class GameRoom {
     this.pruneStalePlayers();
     if (msg.type === 'ping') { this.send(ws, { type: 'pong' }); return; }
 
+    if (msg.type === 'transfer_host' && pid === this.hostId && msg.targetId && msg.targetId !== pid) {
+      const target = this.players.get(String(msg.targetId));
+      if (target && target.connected) {
+        this.hostId = target.id;
+        this.addSystemMsg(`👑 ${p.name} passed host to ${target.avatar} ${target.name}!`);
+        this.broadcastState();
+      }
+      return;
+    }
+
     if (msg.type === 'kick_player' && pid === this.hostId && msg.targetId && msg.targetId !== pid) {
       this.disconnectPlayer(String(msg.targetId), 'kicked');
       return;
@@ -2135,6 +2194,14 @@ export class GameRoom {
           this.broadcastState();
           return;
         }
+      }
+      if (this.game === 'impostor' && this.gameState.phase === 'answer' && this.gameState.currentTurnId === pid) {
+        this.gameState.clues = this.gameState.clues || {};
+        this.gameState.clues[pid] = text.slice(0, 60);
+        this.chat.push({ id: `${Date.now()}-${Math.random()}`, playerId: pid, name: p.name, avatar: p.avatar, text, at: Date.now() });
+        if (this.chat.length > 40) this.chat.shift();
+        this.advanceImpostorTurn(false);
+        return;
       }
       this.chat.push({ id: `${Date.now()}-${Math.random()}`, playerId: pid, name: p.name, avatar: p.avatar, text, at: Date.now() });
       if (this.chat.length > 40) this.chat.shift();
@@ -3211,6 +3278,14 @@ export class GameRoom {
       const gs = this.gameState;
       if (msg.type === 'impostor_config' && pid === this.hostId) {
         this.startImpostorMatch(msg.config || {});
+      } else if (msg.type === 'impostor_turn_done' && gs.phase === 'answer' && (pid === gs.currentTurnId || pid === this.hostId)) {
+        if (msg.clue) {
+          gs.clues = gs.clues || {};
+          gs.clues[gs.currentTurnId] = String(msg.clue).trim().slice(0, 60);
+        } else if (gs.currentTurnId && !gs.clues[gs.currentTurnId]) {
+          gs.clues[gs.currentTurnId] = '🗣️ Spoken';
+        }
+        this.advanceImpostorTurn(false);
       } else if (msg.type === 'impostor_start_vote' && gs.phase === 'answer' && pid === this.hostId) {
         this.startImpostorVotingPhase();
       } else if (msg.type === 'impostor_vote' && gs.phase === 'voting') {

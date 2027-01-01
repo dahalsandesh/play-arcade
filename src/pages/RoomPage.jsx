@@ -676,6 +676,16 @@ export default function RoomPage() {
                         </button>
                       )}
                       <span className="font-mono-num font-bold text-[#18181b]">{p.score} pts</span>
+                      {isHost && p.id !== profile.id && p.connected && (
+                        <button
+                          type="button"
+                          onClick={() => { sfx.pop(); send({ type: 'transfer_host', targetId: p.id }); }}
+                          title={`Give host to ${p.name}`}
+                          className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 hover:bg-amber-100"
+                        >
+                          <Crown size={10} />
+                        </button>
+                      )}
                       {isHost && p.id !== profile.id && (
                         <button
                           type="button"
