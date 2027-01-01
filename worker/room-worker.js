@@ -3279,9 +3279,20 @@ export class GameRoom {
       if (msg.type === 'impostor_config' && pid === this.hostId) {
         this.startImpostorMatch(msg.config || {});
       } else if (msg.type === 'impostor_turn_done' && gs.phase === 'answer' && (pid === gs.currentTurnId || pid === this.hostId)) {
-        if (msg.clue) {
-          gs.clues = gs.clues || {};
-          gs.clues[gs.currentTurnId] = String(msg.clue).trim().slice(0, 60);
+        const cleanClue = String(msg.clue || '').trim().slice(0, 60);
+        const turnPlayer = this.players.get(gs.currentTurnId);
+        gs.clues = gs.clues || {};
+        if (cleanClue) {
+          gs.clues[gs.currentTurnId] = cleanClue;
+          this.chat.push({
+            id: `${Date.now()}-${Math.random()}`,
+            playerId: gs.currentTurnId,
+            name: turnPlayer?.name || p.name,
+            avatar: turnPlayer?.avatar || p.avatar,
+            text: cleanClue,
+            at: Date.now(),
+          });
+          if (this.chat.length > 40) this.chat.shift();
         } else if (gs.currentTurnId && !gs.clues[gs.currentTurnId]) {
           gs.clues[gs.currentTurnId] = '🗣️ Spoken';
         }

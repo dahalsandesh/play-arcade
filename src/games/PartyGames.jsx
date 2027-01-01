@@ -319,10 +319,12 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
   const [holding, setHolding] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [draftCfg, setDraftCfg] = useState(cfg);
+  const [clueDraft, setClueDraft] = useState('');
   const [secsLeft, setSecsLeft] = useState(0);
   const capTimerRef = useRef(null);
 
   useEffect(() => { setDraftCfg(cfg); }, [gs.round, gs.phase]);
+  useEffect(() => { setClueDraft(''); }, [gs.turnIdx, gs.round, gs.phase]);
 
   // Immediately hide role when phase or round changes
   useEffect(() => {
@@ -544,18 +546,28 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
         </button>
       )}
 
-      {/* Phase 1: Turn-by-Turn Clue Queue with Per-Turn Deadline */}
+      {/* Phase 1: Turn-by-Turn Clue Queue with Inline Input & Same-Room Spoken Button */}
       {gs.phase === 'answer' && (() => {
         const turnOrder = gs.turnOrder || aliveOnline;
         const turnIdx = gs.turnIdx || 0;
         const curPlayer = room.players.find((p) => p.id === gs.currentTurnId);
+        const firstPlayer = room.players.find((p) => p.id === turnOrder[0]);
+        const nextPlayer = room.players.find((p) => p.id === turnOrder[turnIdx + 1]);
         const isMyTurn = gs.currentTurnId === pid;
+        const submitInlineClue = (e) => {
+          e.preventDefault();
+          const txt = clueDraft.trim();
+          if (!txt) return;
+          sfx.pop();
+          send({ type: 'impostor_turn_done', clue: txt });
+          setClueDraft('');
+        };
         return (
           <div className="space-y-3 rounded-2xl border-2 border-emerald-300 bg-emerald-50 p-4 text-xs text-emerald-950">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="font-display text-lg font-bold">
                 {isMyTurn
-                  ? `🔥 YOUR TURN! Give 1 clue (${secsLeft}s)`
+                  ? `🔥 YOUR TURN! (${secsLeft}s)`
                   : `🗣️ ${curPlayer?.avatar || ''} ${curPlayer?.name || 'Player'}'s turn (${secsLeft}s)`}
               </div>
               <span className="font-mono-num rounded-full bg-emerald-200 px-2.5 py-0.5 text-[10px] font-black text-emerald-950">
@@ -563,7 +575,13 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
               </span>
             </div>
 
-            {/* Turn Order Chips */}
+            {turnIdx === 0 && firstPlayer && (
+              <div className="rounded-xl bg-amber-100 px-3 py-1.5 text-[11px] font-bold text-amber-950">
+                🎲 Random pick: <strong>{firstPlayer.avatar} {firstPlayer.name}</strong> goes FIRST this round!
+              </div>
+            )}
+
+            {/* Turn Order Queue */}
             <div className="flex flex-wrap gap-1.5">
               {turnOrder.map((id, i) => {
                 const pl = room.players.find((p) => p.id === id);
@@ -578,42 +596,69 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
                       active
                         ? 'border-emerald-600 bg-[#18181b] text-amber-300 shadow-sm'
                         : done
-                          ? 'border-emerald-200 bg-white/80 text-emerald-800'
-                          : 'border-black/10 bg-white/50 text-zinc-500'
+                          ? 'border-emerald-200 bg-white/90 text-emerald-800'
+                          : 'border-black/10 bg-white/60 text-zinc-500'
                     }`}
                   >
                     <span>{done ? '✅' : active ? '🔥' : `${i + 1}.`} {pl.avatar} {pl.name}</span>
-                    {clueText && <span className="ml-1 font-normal opacity-80">· “{clueText}”</span>}
+                    {clueText && <span className="ml-1 font-normal opacity-85">· “{clueText}”</span>}
                   </div>
                 );
               })}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <span className="text-[11px] text-emerald-800">
-                {isMyTurn ? 'Speak on voice or type in Room Chat — advances automatically!' : 'Listen closely for the Impostor’s bluff…'}
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {(isMyTurn || isHost) && (
+            {/* Inline Clue Box + Spoken Button (works seamlessly in same room OR online!) */}
+            {isMyTurn ? (
+              <form onSubmit={submitInlineClue} className="space-y-2 pt-1">
+                <div className="flex gap-2">
+                  <input
+                    value={clueDraft}
+                    onChange={(e) => setClueDraft(e.target.value)}
+                    maxLength={60}
+                    placeholder="Type 1-word / short clue…"
+                    className="h-11 min-w-0 flex-1 rounded-xl border-2 border-emerald-500 bg-white px-3 text-base text-[#18181b] focus:outline-none sm:text-sm"
+                  />
                   <button
-                    type="button"
-                    onClick={() => { sfx.pop(); send({ type: 'impostor_turn_done' }); }}
-                    className="rounded-full bg-emerald-600 px-4 py-1.5 text-[11px] font-black text-white shadow-sm active:scale-95"
+                    type="submit"
+                    disabled={!clueDraft.trim()}
+                    className="shrink-0 rounded-xl bg-emerald-600 px-4 text-xs font-black text-white disabled:opacity-40"
                   >
-                    {isMyTurn ? 'Done · Next Turn →' : 'Skip Turn →'}
+                    Send →
                   </button>
-                )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { sfx.pop(); send({ type: 'impostor_turn_done' }); }}
+                  className="w-full rounded-xl border border-emerald-400 bg-white py-2 text-[11px] font-black text-emerald-800 hover:bg-emerald-100 active:scale-[0.99]"
+                >
+                  🗣️ I Said It Out Loud (Next: {nextPlayer ? nextPlayer.name : 'Voting!'}) →
+                </button>
+              </form>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <span className="text-[11px] text-emerald-800">
+                  {nextPlayer ? `Up next: ${nextPlayer.avatar} ${nextPlayer.name}` : 'After this turn → Voting opens!'}
+                </span>
                 {isHost && (
-                  <button
-                    type="button"
-                    onClick={() => send({ type: 'impostor_start_vote' })}
-                    className="rounded-full bg-[#18181b] px-3.5 py-1.5 text-[11px] font-bold text-white"
-                  >
-                    Vote Now
-                  </button>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => { sfx.pop(); send({ type: 'impostor_turn_done' }); }}
+                      className="rounded-full bg-emerald-600 px-3.5 py-1.5 text-[11px] font-bold text-white"
+                    >
+                      Skip Turn →
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => send({ type: 'impostor_start_vote' })}
+                      className="rounded-full bg-[#18181b] px-3.5 py-1.5 text-[11px] font-bold text-white"
+                    >
+                      Vote Now
+                    </button>
+                  </div>
                 )}
               </div>
-            </div>
+            )}
           </div>
         );
       })()}
@@ -644,9 +689,27 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
         </div>
       )}
 
-      {/* Phase 2: 20s Voting Time */}
+      {/* Phase 2: 20s Voting Time (with All Clues Recap Board!) */}
       {gs.phase === 'voting' && (
-        <div className="space-y-2.5">
+        <div className="space-y-3">
+          {Object.keys(gs.clues || {}).length > 0 && (
+            <div className="space-y-1.5 rounded-2xl border border-black/10 bg-zinc-50 p-3 text-xs">
+              <div className="text-[10px] font-black uppercase tracking-widest text-zinc-500">All Clues — Round {gs.round || 1}</div>
+              <div className="flex flex-wrap gap-1.5">
+                {(gs.turnOrder || aliveOnline).map((id) => {
+                  const pl = room.players.find((p) => p.id === id);
+                  const cl = gs.clues?.[id];
+                  if (!pl || !cl) return null;
+                  return (
+                    <span key={id} className="rounded-xl border border-black/10 bg-white px-2.5 py-1 font-bold text-[#18181b]">
+                      {pl.avatar} {pl.name}: <span className="font-normal text-zinc-600">“{cl}”</span>
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-rose-700">
             <span className="uppercase tracking-wider">
               {amAlive ? `🗳️ Vote Round ${gs.round || 1} (${votedCount}/${aliveOnline.length} voted · ${secsLeft}s left)` : '👻 You were ejected — spectating'}
