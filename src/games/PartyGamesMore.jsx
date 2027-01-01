@@ -56,6 +56,7 @@ export function EmojiCodeGame({ room, pid, secretWord, send }) {
           <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-500">
             <span>Tap up to 6 emojis ({(gs.clues || []).length}/6)</span>
             <div className="flex gap-2">
+              <button type="button" onClick={() => { sfx.pop(); send({ type: 'emoji_hint' }); }} className="text-amber-700 hover:underline">Hint (+1 Letter)</button>
               <button type="button" onClick={() => send({ type: 'emoji_clear' })} className="text-zinc-600 hover:underline">Clear</button>
               <button type="button" onClick={() => send({ type: 'emoji_reveal' })} className="text-rose-600 hover:underline">Give up</button>
             </div>
@@ -94,7 +95,7 @@ export function HighLowGame({ room, pid, send }) {
       <div className="retro-crt rounded-2xl border-4 border-[#18181b] bg-[#0e1914] p-6 text-center text-white">
         <div className="mb-3 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-emerald-400">
           <span>Higher or Lower · Round {gs.round || 1}</span>
-          <span className="font-mono-num text-amber-300">Streak: {myStreak}</span>
+          <span className="font-mono-num text-amber-300">{myStreak >= 3 ? `🔥 ON FIRE (${myStreak})` : `Streak: ${myStreak}`}</span>
         </div>
 
         <div className="flex items-center justify-center gap-4">
@@ -157,7 +158,11 @@ export function StroopGame({ room, pid, send }) {
           <span>Color Trap · {gs.round || 1}/{gs.maxRounds || 10}</span>
           <button type="button" onClick={() => send({ type: 'stroop_next' })} className="rounded-full bg-white/10 px-3 py-1 text-[10px] text-white">Restart</button>
         </div>
-        <p className="text-xs text-zinc-400">Tap the <strong className="text-white">INK COLOR</strong> — NOT the word!</p>
+        <p className="text-xs text-zinc-400">
+          {gs.mode === 'word'
+            ? <span className="rounded-full bg-amber-400 px-3 py-0.5 font-black text-[#18181b]">⚠️ TWIST: Tap the WORD, not the ink!</span>
+            : <>Tap the <strong className="text-white">INK COLOR</strong> — NOT the word!</>}
+        </p>
 
         {gs.phase === 'done' ? (
           <div className="py-8 space-y-2">
@@ -203,7 +208,7 @@ export function StroopGame({ room, pid, send }) {
 export function TargetBlitzGame({ room, pid, send }) {
   const gs = room.gameState || {};
   const myPts = gs.scores?.[pid] || 0;
-  const hitColor = gs.kind === 'gold' ? 'bg-amber-400 ring-amber-200' : gs.kind === 'bomb' ? 'bg-rose-600 ring-rose-300' : 'bg-emerald-400 ring-emerald-200';
+  const hitColor = gs.kind === 'bolt' ? 'bg-cyan-400 ring-white' : gs.kind === 'gold' ? 'bg-amber-400 ring-amber-200' : gs.kind === 'bomb' ? 'bg-rose-600 ring-rose-300' : 'bg-emerald-400 ring-emerald-200';
 
   return (
     <div className="space-y-3">
@@ -239,11 +244,11 @@ export function TargetBlitzGame({ room, pid, send }) {
             className={`anim-pop absolute flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 touch-manipulation items-center justify-center rounded-full text-xl font-black text-zinc-950 shadow-xl ring-4 transition active:scale-90 ${hitColor}`}
             aria-label="Hit target"
           >
-            {gs.kind === 'bomb' ? '💣' : gs.kind === 'gold' ? '★' : '◎'}
+            {gs.kind === 'bolt' ? '⚡' : gs.kind === 'bomb' ? '💣' : gs.kind === 'gold' ? '★' : '◎'}
           </button>
         )}
       </div>
-      <p className="text-center text-[11px] text-zinc-500">Gold ★ = +20 · Green ◎ = +10 · Avoid 💣 (−10)!</p>
+      <p className="text-center text-[11px] text-zinc-500">Bolt ⚡ = +30 · Gold ★ = +20 · Green ◎ = +10 · Avoid 💣 (−10)!</p>
     </div>
   );
 }

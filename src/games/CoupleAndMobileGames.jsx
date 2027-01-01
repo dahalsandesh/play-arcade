@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Copy, Heart, RotateCcw, Sparkles, Trophy, Zap } from 'lucide-react';
+import { Check, Copy, Heart, RotateCcw, Sparkles, Zap } from 'lucide-react';
 import { sfx } from '../lib/sfx.js';
 import { fireHearts } from '../lib/confetti.js';
 import CustomPromptBox from '../components/CustomPromptBox.jsx';
@@ -301,62 +301,7 @@ export function DotsBoxesGame({ room, pid, send }) {
   );
 }
 
-// === 4. THUMB WAR (1v1 Mobile Speed Tap Battle!) ===
-export function ThumbWarGame({ room, pid, send }) {
-  const gs = room.gameState || {};
-  const p1Name = room.players.find((p) => p.id === gs.p1)?.name || 'Player 1';
-  const p2Name = room.players.find((p) => p.id === gs.p2)?.name || 'Waiting…';
-  const pos = gs.pos ?? 50;
-  const tap = (e) => {
-    e.preventDefault();
-    sfx.move();
-    send({ type: 'tw_tap' });
-  };
-
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between rounded-2xl bg-[#18181b] px-4 py-3 text-xs font-bold text-white">
-        <span className="text-orange-400">{p1Name} ({gs.pins?.[gs.p1] || 0}/2)</span>
-        <span>{gs.winnerName ? `🏆 ${gs.winnerName}!` : `Round ${gs.round || 1}`}</span>
-        <span className="text-sky-400">{p2Name} ({gs.pins?.[gs.p2] || 0}/2)</span>
-      </div>
-
-      <div className="overflow-hidden rounded-2xl border-2 border-[#18181b] bg-zinc-200 p-1">
-        <div className="relative flex h-12 overflow-hidden rounded-xl">
-          <div className="h-full bg-gradient-to-r from-orange-500 to-amber-400 transition-all duration-75" style={{ width: `${pos}%` }} />
-          <div className="h-full flex-1 bg-gradient-to-l from-blue-600 to-sky-400" />
-          <div className="absolute bottom-0 top-0 flex w-6 -translate-x-1/2 items-center justify-center rounded-full border-2 border-white bg-[#18181b] text-xs font-bold text-white shadow" style={{ left: `${pos}%` }}>
-            👍
-          </div>
-        </div>
-      </div>
-
-      {gs.phase === 'done' ? (
-        <div className="space-y-3 rounded-2xl bg-amber-50 p-6 text-center">
-          <Trophy size={36} className="mx-auto text-amber-500" />
-          <div className="font-display text-2xl font-bold text-[#18181b]">{gs.winnerName} wins Thumb War!</div>
-          <button type="button" onClick={() => send({ type: 'tw_next' })} className="rounded-full bg-[#18181b] px-6 py-2.5 text-xs font-bold text-white">
-            Play Again
-          </button>
-        </div>
-      ) : (
-        <button
-          type="button"
-          onPointerDown={tap}
-          className={`flex h-36 w-full select-none touch-none flex-col items-center justify-center rounded-3xl border-4 border-[#18181b] text-white shadow-lg transition active:scale-[0.96] ${
-            pid === gs.p1 ? 'bg-orange-500' : 'bg-blue-600'
-          }`}
-        >
-          <span className="text-4xl">👍</span>
-          <span className="mt-1 font-display text-2xl font-black tracking-wide">MASH TAP!</span>
-          <span className="text-[11px] font-bold opacity-90">{gs.lastPin || 'First to 2 pins wins!'}</span>
-        </button>
-      )}
-    </div>
-  );
-}
-
-// === 5. MOST LIKELY TO (Mobile Party Voting!) ===
+// === 4. MOST LIKELY TO (Mobile Party Voting!) ===
 export function MostLikelyGame({ room, pid, send }) {
   const gs = room.gameState || {};
   const myVote = gs.votes?.[pid];

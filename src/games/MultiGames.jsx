@@ -256,7 +256,7 @@ export function ReactionGame({ room, pid, send }) {
   const gs = room.gameState || {};
   const myTime = gs.times?.[pid];
   const isFalse = (gs.falseStarts || []).includes(pid);
-  const bg = gs.phase === 'go' ? 'bg-emerald-500 hover:bg-emerald-600' : gs.phase === 'waiting' ? 'bg-rose-500' : 'bg-[#18181b]';
+  const bg = gs.phase === 'go' ? 'bg-emerald-500 hover:bg-emerald-600' : gs.phase === 'fakeout' ? 'bg-amber-500' : gs.phase === 'waiting' ? 'bg-rose-500' : 'bg-[#18181b]';
 
   const entries = Object.entries(gs.times || {})
     .map(([id, ms]) => ({ name: room.players.find((p) => p.id === id)?.name || 'Player', ms }))
@@ -266,12 +266,12 @@ export function ReactionGame({ room, pid, send }) {
     <div className="space-y-4">
       <button
         type="button"
-        onPointerDown={(e) => { e.preventDefault(); if (gs.phase === 'waiting' || gs.phase === 'go') { sfx.drop(); send({ type: 'reaction_tap' }); } }}
+        onPointerDown={(e) => { e.preventDefault(); if (gs.phase === 'waiting' || gs.phase === 'fakeout' || gs.phase === 'go') { sfx.drop(); send({ type: 'reaction_tap' }); } }}
         className={`flex h-64 w-full touch-none select-none flex-col items-center justify-center rounded-3xl text-center text-white shadow-lg transition active:scale-[0.99] ${bg}`}
       >
         <div className="text-xs font-bold uppercase tracking-[0.2em] opacity-80">Round {gs.round || 1}</div>
         <div className="font-display mt-2 text-4xl font-bold sm:text-5xl">
-          {isFalse ? 'Too early! (-20)' : myTime ? `${myTime} ms!` : gs.phase === 'go' ? 'TAP NOW!' : gs.phase === 'waiting' ? 'Wait for Green…' : 'Round Complete'}
+          {isFalse ? 'Too early! (-20)' : myTime ? `${myTime} ms!` : gs.phase === 'go' ? 'TAP NOW!' : gs.phase === 'fakeout' ? 'HOLD! NOT GREEN!' : gs.phase === 'waiting' ? 'Wait for Green…' : 'Round Complete'}
         </div>
       </button>
 
@@ -315,7 +315,7 @@ export function TriviaGame({ room, pid, send }) {
     <div className="space-y-4">
       <div className="space-y-2 rounded-2xl bg-[#18181b] p-5 text-white">
         <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-indigo-300">
-          <span>Question {gs.qNum} / {gs.totalQ}</span>
+          <span>Question {gs.qNum} / {gs.totalQ} {gs.doublePts && <span className="ml-1 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-[#18181b]">⚡ 2× PTS</span>}</span>
           <div className="flex items-center gap-2">
             <span>{answeredCount} answered</span>
             {gs.phase === 'question' && (
@@ -377,7 +377,9 @@ export function RpsGame({ room, pid, send }) {
   return (
     <div className="space-y-4 text-center">
       <div className="rounded-2xl bg-[#18181b] p-5 text-white">
-        <div className="text-[11px] font-bold uppercase tracking-widest text-amber-300">Round {gs.round || 1}</div>
+        <div className="text-[11px] font-bold uppercase tracking-widest text-amber-300">
+          Round {gs.round || 1} {gs.doubleStakes && <span className="ml-1 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-[#18181b]">🔥 2× STAKES</span>}
+        </div>
         <div className="font-display mt-1 text-3xl font-bold">
           {gs.phase === 'reveal' ? gs.lastResult : hasPicked ? 'Locked in! Waiting for others…' : 'Make your secret pick!'}
         </div>

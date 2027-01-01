@@ -380,10 +380,18 @@ export function BombGame({ room, pid, send }) {
           </>
         )}
       </div>
+      {/* Challenge Kind Badge */}
+      {gs.phase === 'ticking' && (
+        <div className="flex justify-center">
+          <span className="rounded-full bg-[#18181b] px-3 py-1 text-[10px] font-black uppercase tracking-widest text-amber-300">
+            {gs.kind || 'MATH'} CHALLENGE
+          </span>
+        </div>
+      )}
       {gs.phase === 'ticking' && isHolder && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {(gs.opts || []).map((v) => (
-            <button key={v} type="button" onPointerDown={(e) => { e.preventDefault(); sfx.move(); send({ type: 'bomb_answer', val: v }); }} className="h-14 touch-none select-none rounded-2xl border-2 border-black/15 bg-white font-mono-num text-xl font-bold hover:border-amber-500 active:scale-95">
+            <button key={v} type="button" onPointerDown={(e) => { e.preventDefault(); sfx.move(); send({ type: 'bomb_answer', val: v }); }} className="min-h-[56px] touch-none select-none rounded-2xl border-2 border-black/15 bg-white px-2 font-mono-num text-base font-bold hover:border-amber-500 active:scale-95 sm:text-lg">
               {v}
             </button>
           ))}
@@ -397,8 +405,9 @@ export function BombGame({ room, pid, send }) {
 }
 
 // 7. BUZZER BLITZ
-export function BuzzerGame({ room, send }) {
+export function BuzzerGame({ room, pid, send }) {
   const gs = room.gameState || {};
+  const isHost = room.hostId === pid;
   const firstBuzz = (gs.buzzes || [])[0];
   const [timer, setTimer] = useState(10);
 
@@ -432,9 +441,20 @@ export function BuzzerGame({ room, send }) {
           <div className="mb-2 flex items-center gap-1.5 font-bold uppercase text-zinc-500"><Trophy size={13} className="text-amber-500" /> Buzzer Order</div>
           <div className="divide-y divide-black/5">
             {gs.buzzes.map((b, i) => (
-              <div key={b.id} className="flex justify-between py-1.5">
+              <div key={b.id} className="flex items-center justify-between gap-2 py-1.5">
                 <span>#{i + 1} <strong>{b.avatar} {b.name}</strong></span>
-                <span className="font-mono-num text-emerald-700">{b.ms} ms</span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono-num text-emerald-700">{b.ms} ms</span>
+                  {isHost && (
+                    <button
+                      type="button"
+                      onClick={() => { sfx.win(); send({ type: 'buzzer_award', targetId: b.id }); }}
+                      className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-bold text-white"
+                    >
+                      ✓ +50
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>

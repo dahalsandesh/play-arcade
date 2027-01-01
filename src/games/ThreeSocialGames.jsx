@@ -396,6 +396,21 @@ export function Dice3DGame({ room, send }) {
         <div ref={mountRef} className="h-[260px] w-full" />
       </div>
 
+      {gs.mode === 'date' && (
+        <div className="flex flex-wrap justify-center gap-1.5">
+          {[['classic', 'Classic'], ['cozy', 'Cozy In'], ['adventure', 'Adventure']].map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => send({ type: 'dice_theme', theme: k })}
+              className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${(gs.theme || 'classic') === k ? 'bg-[#18181b] text-amber-300' : 'border border-black/12 bg-white text-zinc-700'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {gs.mode === 'date' && gs.dateResult && (
         <div className="grid gap-2 sm:grid-cols-3">
           {[

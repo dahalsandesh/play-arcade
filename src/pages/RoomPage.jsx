@@ -29,9 +29,9 @@ import {
   KnowMeGame,
   MostLikelyGame,
   NumberBlitzGame,
-  ThumbWarGame,
   WouldYouRatherGame,
 } from '../games/CoupleAndMobileGames.jsx';
+import { TabooGame } from '../games/TabooGame.jsx';
 import {
   AirHockeyGame,
   TwoTruthsGame,
@@ -95,8 +95,8 @@ const ALL_ROOM_GAMES = [
   { id: 'knowme', title: 'Know Me Better', img: '/games/mp-knowme.svg', min: 2, max: 2, tag: '💕 2P', cat: 'couple' },
   { id: 'hockey', title: 'Air Hockey', img: '/games/mp-hockey.svg', min: 2, max: 2, tag: '2P', cat: 'duel' },
   { id: 'dots', title: 'Dots & Boxes', img: '/games/mp-dots.svg', min: 2, max: 2, tag: '2P', cat: 'duel' },
+  { id: 'taboo', title: "Don't Say It!", img: '/games/mp-taboo.svg', min: 2, max: 30, tag: '🎙️ 30P', cat: 'party' },
   { id: 'checkers', title: 'Checkers 1v1', img: '/games/mp-checkers.svg', min: 2, max: 2, tag: '2P', cat: 'duel' },
-  { id: 'thumbwar', title: 'Thumb War', img: '/games/mp-thumbwar.svg', min: 2, max: 2, tag: '2P', cat: 'duel' },
   { id: 'bagchal', title: 'Bagchal 1v1', img: '/games/bagchal.webp', min: 2, max: 2, tag: '2P', cat: 'duel' },
   { id: 'ttt', title: 'Tic-Tac-Toe', img: '/games/tic-tac-toe.svg', min: 2, max: 2, tag: '2P', cat: 'duel' },
 ];
@@ -121,6 +121,7 @@ export default function RoomPage() {
 
   const [room, setRoom] = useState(null);
   const [secretWord, setSecretWord] = useState('');
+  const [tabooCard, setTabooCard] = useState(null);
   const [impostorRole, setImpostorRole] = useState(null);
   const [connected, setConnected] = useState(false);
   const [chatText, setChatText] = useState('');
@@ -164,6 +165,8 @@ export default function RoomPage() {
           setRoom(msg);
           if (msg.secretWord) setSecretWord(msg.secretWord);
           else if (msg.game !== 'draw' && msg.game !== 'emoji') setSecretWord('');
+          if (msg.tabooCard) setTabooCard(msg.tabooCard);
+          else if (msg.game !== 'taboo') setTabooCard(null);
           if (msg.impostorRole) setImpostorRole(msg.impostorRole);
           else if (msg.game !== 'impostor') setImpostorRole(null);
           strokesRef.current = msg.gameState?.strokes || [];
@@ -490,7 +493,7 @@ export default function RoomPage() {
           {room?.game === 'tug' && <TugGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'impostor' && <ImpostorGame room={room} pid={profile.id} impostorRole={impostorRole} send={send} />}
           {room?.game === 'bomb' && <BombGame room={room} pid={profile.id} send={send} />}
-          {room?.game === 'buzzer' && <BuzzerGame room={room} send={send} />}
+          {room?.game === 'buzzer' && <BuzzerGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'bagchal' && <BagchalOnlineGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'draw' && <DrawGame room={room} pid={profile.id} secretWord={secretWord} send={send} strokesRef={strokesRef} />}
           {room?.game === 'ttt' && <TttGame room={room} pid={profile.id} send={send} />}
@@ -505,7 +508,7 @@ export default function RoomPage() {
           {room?.game === 'wyr' && <WouldYouRatherGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'knowme' && <KnowMeGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'dots' && <DotsBoxesGame room={room} pid={profile.id} send={send} />}
-          {room?.game === 'thumbwar' && <ThumbWarGame room={room} pid={profile.id} send={send} />}
+          {room?.game === 'taboo' && <TabooGame room={room} pid={profile.id} tabooCard={tabooCard} send={send} />}
           {room?.game === 'likely' && <MostLikelyGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'nblitz' && <NumberBlitzGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'wavelength' && <WavelengthGame room={room} pid={profile.id} send={send} />}

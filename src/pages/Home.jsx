@@ -45,6 +45,7 @@ const MULTI_GAMES = [
   { id: 'stroop', title: 'Color Trap', img: '/games/mp-stroop.svg', tag: '30P', group: 'party' },
   { id: 'targets', title: 'Target Blitz', img: '/games/mp-targets.svg', tag: '30P', group: 'party' },
   { id: 'wheel3d', title: '3D Spin Wheel', img: '/games/mp-wheel3d.svg', tag: '🎡 3D', group: 'party' },
+  { id: 'taboo', title: "Don't Say It!", img: '/games/mp-taboo.svg', tag: '🎙️ 30P', group: 'party' },
   { id: 'never', title: 'Never Have I', img: '/games/mp-never.svg', tag: '✋ 30P', group: 'party' },
   { id: 'mduel', title: 'Memory Duel', img: '/games/mp-mduel.svg', tag: '30P', group: 'party' },
   { id: 'lovematch', title: 'Love Match 3D', img: '/games/mp-lovematch.svg', tag: '💗 3D', group: 'duel' },
@@ -60,7 +61,6 @@ const MULTI_GAMES = [
   { id: 'knowme', title: 'Know Me Better', img: '/games/mp-knowme.svg', tag: '💕 2P', group: 'duel' },
   { id: 'dots', title: 'Dots & Boxes', img: '/games/mp-dots.svg', tag: '2P', group: 'duel' },
   { id: 'checkers', title: 'Checkers 1v1', img: '/games/mp-checkers.svg', tag: '2P', group: 'duel' },
-  { id: 'thumbwar', title: 'Thumb War', img: '/games/mp-thumbwar.svg', tag: '2P', group: 'duel' },
   { id: 'bagchal', title: 'Bagchal 1v1', img: '/games/bagchal.webp', tag: '2P', group: 'duel' },
   { id: 'ttt', title: 'Tic-Tac-Toe', img: '/games/tic-tac-toe.svg', tag: '2P', group: 'duel' },
 ];

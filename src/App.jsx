@@ -5,6 +5,8 @@ import { isSoundOn, setSoundOn } from './lib/sfx.js';
 import { AVATARS, getProfile, saveProfile } from './lib/profile.js';
 import Home from './pages/Home.jsx';
 import RoomPage from './pages/RoomPage.jsx';
+import PrivacyPage from './pages/PrivacyPage.jsx';
+import { trackEvent, trackVisitOnce } from './lib/analytics.js';
 import Game2048 from './games/Game2048.jsx';
 import GameBlockDrop from './games/GameBlockDrop.jsx';
 import GameMinesweeper from './games/GameMinesweeper.jsx';
@@ -48,6 +50,17 @@ export default function App() {
     window.addEventListener('arcade:profile', onProf);
     return () => window.removeEventListener('arcade:profile', onProf);
   }, []);
+
+  useEffect(() => {
+    trackVisitOnce();
+  }, []);
+
+  useEffect(() => {
+    const p = location.pathname;
+    if (p !== '/' && p !== '/privacy' && !p.startsWith('/room/')) {
+      trackEvent('solo_play', p.replace(/^\//, ''));
+    }
+  }, [location.pathname]);
 
   const toggleSound = () => {
     const next = !sound;
@@ -132,6 +145,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/room/:code" element={<RoomPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/bagchal" element={<GameBagchal />} />
           <Route path="/connect-four" element={<GameConnectFour />} />
           <Route path="/pulse-memory" element={<GamePulse />} />
@@ -157,7 +171,10 @@ export default function App() {
       <footer className="border-t border-black/10 bg-white py-5 text-xs text-zinc-500">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 sm:px-6">
           <span>© {new Date().getFullYear()} Play Arcade · Built by Sandesh Dahal · Zero signup multiplayer.</span>
-          <a href="https://dahalsandesh.com.np" className="font-semibold text-zinc-800 hover:underline">dahalsandesh.com.np ↗</a>
+          <div className="flex items-center gap-3">
+            <Link to="/privacy" className="text-[11px] text-zinc-400 hover:text-zinc-700 hover:underline">Privacy</Link>
+            <a href="https://dahalsandesh.com.np" className="font-semibold text-zinc-800 hover:underline">dahalsandesh.com.np ↗</a>
+          </div>
         </div>
       </footer>
     </div>
