@@ -212,8 +212,12 @@ export default function RoomPage() {
           setTimeout(() => setSuggestion((cur) => (cur?.at === msg.at ? null : cur)), 9000);
         } else if (msg.type === 'voice_join') {
           window.dispatchEvent(new CustomEvent('arcade:voice_join', { detail: msg }));
+        } else if (msg.type === 'voice_present') {
+          window.dispatchEvent(new CustomEvent('arcade:voice_present', { detail: msg }));
         } else if (msg.type === 'voice_leave') {
           window.dispatchEvent(new CustomEvent('arcade:voice_leave', { detail: msg }));
+        } else if (msg.type === 'voice_audio') {
+          window.dispatchEvent(new CustomEvent('arcade:voice_audio', { detail: msg }));
         } else if (msg.type === 'rtc_offer') {
           window.dispatchEvent(new CustomEvent('arcade:rtc_offer', { detail: msg }));
         } else if (msg.type === 'rtc_answer') {

@@ -1627,12 +1627,33 @@ export class GameRoom {
       return;
     }
 
-    if (msg.type === 'rtc_offer' || msg.type === 'rtc_answer' || msg.type === 'rtc_ice') {
+    if (msg.type === 'rtc_offer' || msg.type === 'rtc_answer' || msg.type === 'rtc_ice' || msg.type === 'voice_present') {
       const targetId = String(msg.targetId || '');
       if (!targetId) return;
       for (const [tws, tpid] of this.sessions.entries()) {
         if (tpid === targetId) {
           this.send(tws, { ...msg, fromId: pid });
+        }
+      }
+      return;
+    }
+
+    // Ultra-thin fallback voice relay (G.711 mu-law chunks, only sent when WebRTC P2P is NAT-blocked)
+    if (msg.type === 'voice_audio') {
+      const b64 = String(msg.d || '');
+      if (!b64 || b64.length > 12000 || !p.inVoice || p.muted) return;
+      const packet = JSON.stringify({
+        type: 'voice_audio',
+        fromId: pid,
+        d: b64,
+        sr: Number(msg.sr) || 8000,
+      });
+      for (const [tws, tpid] of this.sessions.entries()) {
+        if (tpid !== pid) {
+          const tp = this.players.get(tpid);
+          if (tp?.inVoice) {
+            try { tws.send(packet); } catch { /* ignore */ }
+          }
         }
       }
       return;
