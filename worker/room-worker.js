@@ -80,32 +80,85 @@ const TYPING_PROMPTS = [
 ];
 
 const IMPOSTOR_PLACES = [
-  { place: 'Thamel Cafe', hint: 'Warm drinks & tourists' },
-  { place: 'Server Room', hint: 'Cold air & blinking lights' },
-  { place: 'Sprint Standup', hint: 'Daily 15-minute update' },
-  { place: 'Pokhara Lakeside', hint: 'Boats & mountains' },
-  { place: 'Airport Gate', hint: 'Boarding pass & delays' },
-  { place: 'Dentist Clinic', hint: 'Bright lamp & waiting room' },
-  { place: 'Wedding Party', hint: 'Loud music & buffet line' },
-  { place: 'Movie Theater', hint: 'Dark room & popcorn' },
-  { place: 'Supermarket Checkout', hint: 'Scanning barcodes' },
-  { place: 'Rooftop Chai Stall', hint: 'Steam & evening breeze' },
-  { place: 'Gym Floor', hint: 'Mirrors & loud playlists' },
-  { place: 'Library', hint: 'Whispering & tall shelves' },
-  { place: 'Bus Station', hint: 'Tickets & rushing crowds' },
-  { place: 'Hospital ER', hint: 'Beeping monitors & scrubs' },
-  { place: 'Bakery Kitchen', hint: 'Flour dust & warm ovens' },
-  { place: 'Art Museum', hint: 'Quiet halls & frames' },
-  { place: 'Cricket Stadium', hint: 'Roaring stands & scoreboard' },
-  { place: 'Submarine', hint: 'Steel walls & deep water' },
-  { place: 'Bowling Alley', hint: 'Shoes & crashing pins' },
-  { place: 'Bank Vault', hint: 'Heavy doors & strict cameras' },
-  { place: 'Train Cabin', hint: 'Window views & rhythmic clicks' },
-  { place: 'Rooftop Garden', hint: 'Potted herbs & skyline' },
-  { place: 'Hair Salon', hint: 'Scissors & spinning chairs' },
-  { place: 'Space Station', hint: 'Floating tools & zero gravity' },
-  { place: 'Courtroom', hint: 'Gavel & wooden benches' },
-  { place: 'Coffee Roastery', hint: 'Beans, grinders & aroma' },
+  // Deliberately broad category hints ONLY — never word-linked so players cannot reverse-engineer locations!
+  { place: 'Thamel Cafe', hint: 'Food & Drink' },
+  { place: 'Server Room', hint: 'Work & Study' },
+  { place: 'Sprint Standup', hint: 'Work & Study' },
+  { place: 'Pokhara Lakeside', hint: 'Outdoors' },
+  { place: 'Airport Gate', hint: 'Travel' },
+  { place: 'Dentist Clinic', hint: 'Indoors' },
+  { place: 'Wedding Party', hint: 'Event' },
+  { place: 'Movie Theater', hint: 'Leisure' },
+  { place: 'Supermarket', hint: 'Public Place' },
+  { place: 'Rooftop Chai Stall', hint: 'Food & Drink' },
+  { place: 'Gym Floor', hint: 'Indoors' },
+  { place: 'Library', hint: 'Work & Study' },
+  { place: 'Bus Station', hint: 'Travel' },
+  { place: 'Hospital ER', hint: 'Public Place' },
+  { place: 'Bakery Kitchen', hint: 'Food & Drink' },
+  { place: 'Art Museum', hint: 'Public Place' },
+  { place: 'Cricket Stadium', hint: 'Outdoors' },
+  { place: 'Submarine', hint: 'Travel' },
+  { place: 'Bowling Alley', hint: 'Leisure' },
+  { place: 'Bank Vault', hint: 'Indoors' },
+  { place: 'Train Cabin', hint: 'Travel' },
+  { place: 'Rooftop Garden', hint: 'Outdoors' },
+  { place: 'Hair Salon', hint: 'Indoors' },
+  { place: 'Space Station', hint: 'Travel' },
+  { place: 'Courtroom', hint: 'Public Place' },
+  { place: 'Coffee Roastery', hint: 'Food & Drink' },
+  { place: 'Night Market', hint: 'Outdoors' },
+  { place: 'Police Station', hint: 'Public Place' },
+  { place: 'Music Concert', hint: 'Event' },
+  { place: 'Amusement Park', hint: 'Leisure' },
+  { place: 'Beach Resort', hint: 'Outdoors' },
+  { place: 'University Hall', hint: 'Work & Study' },
+  { place: 'Botanical Garden', hint: 'Outdoors' },
+  { place: 'Pet Clinic', hint: 'Indoors' },
+  { place: 'Gas Station', hint: 'Travel' },
+  { place: 'Ice Cream Shop', hint: 'Food & Drink' },
+  { place: 'Car Wash', hint: 'Outdoors' },
+  { place: 'Film Studio', hint: 'Work & Study' },
+  { place: 'Ski Lodge', hint: 'Leisure' },
+  { place: 'Hotel Lobby', hint: 'Indoors' },
+  { place: 'Swimming Pool', hint: 'Leisure' },
+  { place: 'Fire Station', hint: 'Public Place' },
+  { place: 'Arcade Center', hint: 'Leisure' },
+  { place: 'Radio Booth', hint: 'Work & Study' },
+  { place: 'Bookshop', hint: 'Indoors' },
+  { place: 'Flower Market', hint: 'Public Place' },
+  { place: 'Yoga Studio', hint: 'Indoors' },
+  { place: 'Campground', hint: 'Outdoors' },
+  { place: 'Cruise Ship', hint: 'Travel' },
+  { place: 'Escape Room', hint: 'Leisure' },
+  { place: 'Farm Barn', hint: 'Outdoors' },
+  { place: 'Rooftop Bar', hint: 'Event' },
+  { place: 'Subway Platform', hint: 'Travel' },
+  { place: 'Pharmacy', hint: 'Public Place' },
+  { place: 'Aquarium', hint: 'Leisure' },
+  { place: 'Post Office', hint: 'Public Place' },
+  { place: 'Sushi Bar', hint: 'Food & Drink' },
+  { place: 'Bike Shop', hint: 'Indoors' },
+  { place: 'Greenhouse', hint: 'Outdoors' },
+  { place: 'Recording Studio', hint: 'Work & Study' },
+  { place: 'Birthday Party', hint: 'Event' },
+  { place: 'Tattoo Parlor', hint: 'Indoors' },
+  { place: 'Zoo', hint: 'Outdoors' },
+  { place: 'Food Court', hint: 'Food & Drink' },
+  { place: 'Observatory', hint: 'Public Place' },
+  { place: 'Laundromat', hint: 'Indoors' },
+  { place: 'Mountain Camp', hint: 'Outdoors' },
+  { place: 'Karaoke Room', hint: 'Leisure' },
+  { place: 'Bakery Counter', hint: 'Food & Drink' },
+  { place: 'Wedding Stage', hint: 'Event' },
+  { place: 'Cable Car', hint: 'Travel' },
+  { place: 'Science Lab', hint: 'Work & Study' },
+  { place: 'Tea House', hint: 'Food & Drink' },
+  { place: 'Harbor Pier', hint: 'Outdoors' },
+  { place: 'Coworking Space', hint: 'Work & Study' },
+  { place: 'Drive-In Cinema', hint: 'Leisure' },
+  { place: 'Street Festival', hint: 'Event' },
+  { place: 'Antique Shop', hint: 'Indoors' },
 ];
 
 const BUZZER_PROMPTS = [
@@ -1334,7 +1387,8 @@ export class GameRoom {
       maxRounds: [2, 3, 4].includes(Number(rawCfg.maxRounds)) ? Number(rawCfg.maxRounds) : 3,
       hintMode: rawCfg.hintMode === 'vague' ? 'vague' : 'off',
       tieRule: rawCfg.tieRule === 'random' ? 'random' : 'skip',
-      timerSec: [0, 45, 60, 90].includes(Number(rawCfg.timerSec)) ? Number(rawCfg.timerSec) : 60,
+      answerSec: [20, 30, 45].includes(Number(rawCfg.answerSec)) ? Number(rawCfg.answerSec) : 30,
+      voteSec: [15, 20, 30].includes(Number(rawCfg.voteSec)) ? Number(rawCfg.voteSec) : 20,
     };
     const pick = this.drawUnique('impostor_places', IMPOSTOR_PLACES) || randFrom(IMPOSTOR_PLACES);
     // Avoid picking the exact same impostor back-to-back whenever possible
@@ -1344,7 +1398,7 @@ export class GameRoom {
     this.lastImpostorIds = chosen;
 
     this.gameState = {
-      phase: 'discuss',
+      phase: 'answer', // 'answer' (30s clue deadline) -> 'voting' (20s vote deadline) -> 'round_result' -> 'reveal'
       round: 1,
       config,
       aliveIds: online.map((p) => p.id),
@@ -1358,15 +1412,51 @@ export class GameRoom {
       history: [],
       lastRound: null,
       winner: null, // 'crew' | 'impostor'
-      endsAt: config.timerSec > 0 ? Date.now() + config.timerSec * 1000 : null,
+      endsAt: null,
     };
-    this.addSystemMsg(`🕵️ Impostor Match started! Round 1/${config.maxRounds} · ${chosen.length} Impostor${chosen.length > 1 ? 's' : ''}`);
+    this.addSystemMsg(`🕵️ Impostor Match started! Round 1/${config.maxRounds} · ${config.answerSec}s clue time!`);
+    this.startImpostorAnswerPhase();
+  }
+
+  startImpostorAnswerPhase() {
+    this.clearTimers();
+    const gs = this.gameState;
+    const sec = gs.config?.answerSec || 30;
+    gs.phase = 'answer';
+    gs.votes = {};
+    gs.voteOrder = shuffle((gs.aliveIds || []).filter((id) => this.players.get(id)?.connected));
+    gs.endsAt = Date.now() + sec * 1000;
+    const roundNow = gs.round;
     this.broadcastState();
+    this.timers.push(setTimeout(() => {
+      if (this.game === 'impostor' && this.gameState.phase === 'answer' && this.gameState.round === roundNow) {
+        this.startImpostorVotingPhase();
+      }
+    }, sec * 1000));
+  }
+
+  startImpostorVotingPhase() {
+    this.clearTimers();
+    const gs = this.gameState;
+    const sec = gs.config?.voteSec || 20;
+    gs.phase = 'voting';
+    gs.votes = {};
+    gs.voteOrder = shuffle((gs.aliveIds || []).filter((id) => this.players.get(id)?.connected));
+    gs.endsAt = Date.now() + sec * 1000;
+    const roundNow = gs.round;
+    this.addSystemMsg(`🗳️ Time's up! ${sec}s to vote out the Impostor!`);
+    this.broadcastState();
+    this.timers.push(setTimeout(() => {
+      if (this.game === 'impostor' && this.gameState.phase === 'voting' && this.gameState.round === roundNow) {
+        this.resolveImpostorRound(false);
+      }
+    }, sec * 1000));
   }
 
   resolveImpostorRound(force = false) {
+    this.clearTimers();
     const gs = this.gameState;
-    if (this.game !== 'impostor' || gs.phase !== 'discuss') return;
+    if (this.game !== 'impostor' || (gs.phase !== 'voting' && gs.phase !== 'answer')) return;
     const aliveOnline = (gs.aliveIds || []).filter((id) => this.players.get(id)?.connected);
     const counts = {};
     let skips = 0;
@@ -1525,7 +1615,7 @@ export class GameRoom {
     const gs = this.gameState;
     const online = this.connectedPlayers();
     if (!online.length) return;
-    if (this.game === 'impostor' && gs.phase === 'discuss') {
+    if (this.game === 'impostor' && gs.phase === 'voting') {
       const aliveOnline = (gs.aliveIds || []).filter((id) => this.players.get(id)?.connected);
       const voted = Object.keys(gs.votes || {}).filter((id) => aliveOnline.includes(id));
       if (aliveOnline.length > 0 && voted.length >= aliveOnline.length) {
@@ -3116,12 +3206,14 @@ export class GameRoom {
       return;
     }
 
-    // --- OFFICE IMPOSTOR (Multi-Round Social Deduction + Configurable Rules!) ---
+    // --- OFFICE IMPOSTOR (Hold-to-Peek, 30s Clue -> 20s Voting, Multi-Round Rules!) ---
     if (this.game === 'impostor') {
       const gs = this.gameState;
       if (msg.type === 'impostor_config' && pid === this.hostId) {
         this.startImpostorMatch(msg.config || {});
-      } else if (msg.type === 'impostor_vote' && gs.phase === 'discuss') {
+      } else if (msg.type === 'impostor_start_vote' && gs.phase === 'answer' && pid === this.hostId) {
+        this.startImpostorVotingPhase();
+      } else if (msg.type === 'impostor_vote' && gs.phase === 'voting') {
         const aliveOnline = (gs.aliveIds || []).filter((id) => this.players.get(id)?.connected);
         if (!aliveOnline.includes(pid)) return;
         const target = msg.targetId === 'skip' ? 'skip' : msg.targetId;
@@ -3133,17 +3225,14 @@ export class GameRoom {
         } else {
           this.broadcastState();
         }
-      } else if (msg.type === 'impostor_end_round' && gs.phase === 'discuss' && pid === this.hostId) {
+      } else if (msg.type === 'impostor_end_round' && (gs.phase === 'voting' || gs.phase === 'answer') && pid === this.hostId) {
         this.resolveImpostorRound(false);
       } else if (msg.type === 'impostor_continue' && gs.phase === 'round_result') {
         gs.round = (gs.round || 1) + 1;
-        gs.votes = {};
-        gs.phase = 'discuss';
-        gs.voteOrder = shuffle((gs.aliveIds || []).filter((id) => this.players.get(id)?.connected));
-        gs.endsAt = gs.config?.timerSec > 0 ? Date.now() + gs.config.timerSec * 1000 : null;
-        this.addSystemMsg(`Round ${gs.round}/${gs.config?.maxRounds || 3} started! Vote wisely.`);
-        this.broadcastState();
+        this.addSystemMsg(`Round ${gs.round}/${gs.config?.maxRounds || 3} — ${gs.config?.answerSec || 30}s to give clues!`);
+        this.startImpostorAnswerPhase();
       } else if (msg.type === 'impostor_reveal') {
+        this.clearTimers();
         gs.phase = 'reveal';
         gs.winner = gs.winner || 'impostor';
         this.broadcastState();
