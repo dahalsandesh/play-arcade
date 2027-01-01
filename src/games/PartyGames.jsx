@@ -302,17 +302,17 @@ export function TugGame({ room, pid, send }) {
   );
 }
 
-// 5. OFFICE IMPOSTOR (Hold-to-Peek Secret Card, 30s Clue -> 20s Voting, Multi-Round Rules!)
+// 5. IMPOSTOR (Clean imposter.app-inspired dark UI + unique Hold-to-Peek hiding card)
 export function ImpostorGame({ room, pid, impostorRole, send }) {
   const gs = room.gameState || {};
   const isHost = room.hostId === pid;
   const cfg = gs.config || { mode: 'classic', impostorCount: 1, maxRounds: 3, hintMode: 'off', tieRule: 'skip', answerSec: 15, voteSec: 20, lastChance: true, category: 'all' };
   const hostPlayer = room.players.find((p) => p.id === room.hostId);
   const votes = gs.votes || {};
+  const myVote = votes[pid];
   const aliveIds = gs.aliveIds || room.players.filter((p) => p.connected).map((p) => p.id);
   const aliveOnline = aliveIds.filter((id) => room.players.some((p) => p.id === id && p.connected));
   const amAlive = aliveIds.includes(pid);
-  const eliminatedIds = gs.eliminatedIds || [];
   const undercoverPlayer = gs.undercoverId ? room.players.find((p) => p.id === gs.undercoverId) : null;
   const impNames = (gs.impostorIds || (gs.impostorId ? [gs.impostorId] : []))
     .filter((id) => id !== gs.undercoverId)
@@ -323,18 +323,15 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
   const [rulesOpen, setRulesOpen] = useState(false);
   const [draftCfg, setDraftCfg] = useState(cfg);
   const [customWord, setCustomWord] = useState('');
+  const [clueDraft, setClueDraft] = useState('');
   const [finalGuess, setFinalGuess] = useState('');
   const [secsLeft, setSecsLeft] = useState(0);
   const capTimerRef = useRef(null);
   const holdRafRef = useRef(null);
 
-  const myVote = votes[pid];
-  const [clueDraft, setClueDraft] = useState('');
-
   useEffect(() => { setDraftCfg(cfg); }, [gs.round, gs.phase]);
   useEffect(() => { setClueDraft(''); }, [gs.turnIdx, gs.round, gs.phase]);
 
-  // Immediately hide role when phase or round changes
   useEffect(() => {
     setHolding(false);
     setHoldPct(100);
@@ -342,7 +339,6 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
     if (holdRafRef.current) { cancelAnimationFrame(holdRafRef.current); holdRafRef.current = null; }
   }, [gs.phase, gs.round]);
 
-  // Live countdown timer for Answer, Voting, and Impostor Last-Chance Guess phases
   useEffect(() => {
     if ((gs.phase !== 'answer' && gs.phase !== 'voting' && gs.phase !== 'impostor_guess') || !gs.endsAt) {
       setSecsLeft(0);
@@ -357,7 +353,7 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
   useEffect(() => {
     if (gs.phase === 'reveal') {
       sfx.win();
-      fireConfetti({ particleCount: 70 });
+      fireConfetti({ particleCount: 65 });
     }
   }, [gs.phase]);
 
@@ -366,7 +362,6 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
     if (holdRafRef.current) cancelAnimationFrame(holdRafRef.current);
   }, []);
 
-  // UNIQUE Hold-only peek: visible ONLY while pressing, smooth 2.5s shrinking neon bar!
   const startHold = (e) => {
     e.preventDefault();
     sfx.pop();
@@ -380,10 +375,7 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
     };
     holdRafRef.current = requestAnimationFrame(tickBar);
     if (capTimerRef.current) clearTimeout(capTimerRef.current);
-    capTimerRef.current = setTimeout(() => {
-      setHolding(false);
-      setHoldPct(100);
-    }, 2500);
+    capTimerRef.current = setTimeout(() => { setHolding(false); setHoldPct(100); }, 2500);
   };
   const stopHold = () => {
     if (capTimerRef.current) { clearTimeout(capTimerRef.current); capTimerRef.current = null; }
@@ -392,189 +384,163 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
     setHoldPct(100);
   };
 
+  const turnOrder = gs.turnOrder || aliveOnline;
+  const turnIdx = gs.turnIdx || 0;
+  const curPlayer = room.players.find((p) => p.id === gs.currentTurnId);
+  const nextPlayer = room.players.find((p) => p.id === turnOrder[turnIdx + 1]);
+  const isMyTurn = gs.currentTurnId === pid;
   const orderedVotePlayers = (gs.voteOrder?.length ? gs.voteOrder : aliveOnline)
     .map((id) => room.players.find((p) => p.id === id))
     .filter((p) => p && p.connected && aliveIds.includes(p.id) && p.id !== pid);
-
   const votedCount = Object.keys(votes).filter((id) => aliveOnline.includes(id)).length;
-  const lr = gs.lastRound;
   const phaseMax = gs.phase === 'impostor_guess' ? 15 : gs.phase === 'voting' ? (cfg.voteSec || 20) : (cfg.answerSec || 15);
+  const modeLabel = cfg.mode === 'undercover' ? 'Undercover' : cfg.mode === 'chaos' ? 'Chaos' : 'Classic';
+  const lr = gs.lastRound;
+
+  const submitClue = (e) => {
+    e.preventDefault();
+    const txt = clueDraft.trim();
+    if (!txt) return;
+    sfx.pop();
+    send({ type: 'impostor_turn_done', clue: txt });
+    setClueDraft('');
+  };
 
   return (
-    <div className="space-y-4">
-      {/* Clean 4-Step Phase Stepper so everyone instantly knows the flow */}
-      <div className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto text-[10px] font-black uppercase tracking-wider">
-        {[
-          ['answer', '1. Clues'],
-          ['voting', '2. Vote'],
-          ['impostor_guess', '3. Final Guess'],
-          ['reveal', '4. Winner'],
-        ].map(([k, label]) => {
-          const active = gs.phase === k || (k === 'voting' && gs.phase === 'round_result');
-          return (
-            <span
-              key={k}
-              className={`shrink-0 rounded-full px-2.5 py-1 transition ${
-                active
-                  ? 'bg-[#18181b] text-amber-300 shadow-sm'
-                  : 'bg-white text-zinc-400 ring-1 ring-black/8'
-              }`}
-            >
-              {label}
-            </span>
-          );
-        })}
-      </div>
-
-      {/* Round Header + Phase Timer + Rules */}
-      <div className="space-y-1.5 rounded-2xl bg-[#18181b] px-4 py-2.5 text-xs font-bold text-white">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-2">
-            <span className="text-amber-300">🕵️ R{gs.round || 1}/{cfg.maxRounds}</span>
-            <span className={gs.phase === 'voting' || gs.phase === 'impostor_guess' ? 'text-rose-400' : 'text-emerald-400'}>
-              {gs.phase === 'answer' ? '🗣️ CLUES' : gs.phase === 'voting' ? '🗳️ VOTE' : gs.phase === 'impostor_guess' ? '🎯 LAST CHANCE' : gs.phase === 'round_result' ? 'RESULT' : 'DONE'}
-            </span>
-            <span className="text-zinc-400">· {aliveOnline.length} alive</span>
-          </span>
-          <div className="flex items-center gap-2">
-            {(gs.phase === 'answer' || gs.phase === 'voting' || gs.phase === 'impostor_guess') && gs.endsAt && (
-              <span className={`font-mono-num rounded-full px-2.5 py-0.5 text-[11px] font-black ${secsLeft <= 8 ? 'bg-rose-600 text-white' : 'bg-white/15 text-amber-300'}`}>
-                {secsLeft}s
-              </span>
-            )}
-            {isHost ? (
-              <button type="button" onClick={() => setRulesOpen((v) => !v)} className="inline-flex items-center gap-1 rounded-full bg-amber-400/20 px-2.5 py-1 text-[10px] font-bold text-amber-200 hover:bg-amber-400/30">
-                <Settings2 size={11} /> Rules
-              </button>
-            ) : hostPlayer ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-2.5 py-0.5 text-[10px] font-bold text-amber-200">
-                👑 Host: {hostPlayer.name}
-              </span>
-            ) : null}
-          </div>
+    <div className="overflow-hidden rounded-[28px] border border-white/10 bg-[#0d0f15] p-5 text-white shadow-2xl sm:p-6">
+      {/* Minimal Single-Line Header */}
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-2 text-zinc-400">
+          <span className="font-bold text-white">Impostor</span>
+          <span>·</span>
+          <span>{modeLabel}</span>
+          <span>·</span>
+          <span className="font-mono-num">R{gs.round || 1}/{cfg.maxRounds}</span>
         </div>
-        {(gs.phase === 'answer' || gs.phase === 'voting' || gs.phase === 'impostor_guess') && gs.endsAt && (
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15">
-            <div
-              className={`h-full rounded-full transition-all duration-200 ${gs.phase === 'voting' ? 'bg-rose-500' : secsLeft <= 8 ? 'bg-amber-400' : 'bg-emerald-400'}`}
-              style={{ width: `${Math.min(100, (secsLeft / phaseMax) * 100)}%` }}
-            />
-          </div>
-        )}
+        <div className="flex items-center gap-2">
+          {(gs.phase === 'answer' || gs.phase === 'voting' || gs.phase === 'impostor_guess') && gs.endsAt && (
+            <span className={`font-mono-num font-bold ${secsLeft <= 6 ? 'text-rose-400' : 'text-zinc-200'}`}>{secsLeft}s</span>
+          )}
+          {isHost ? (
+            <button
+              type="button"
+              onClick={() => setRulesOpen((v) => !v)}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/8 text-zinc-200 transition hover:bg-white/15"
+              title="Match settings"
+              aria-label="Match settings"
+            >
+              <Settings2 size={14} />
+            </button>
+          ) : hostPlayer ? (
+            <span className="rounded-full bg-white/6 px-2.5 py-1 text-[10px] font-semibold text-amber-300">
+              👑 {hostPlayer.name}
+            </span>
+          ) : null}
+        </div>
       </div>
 
-      {/* Compact Active Rules Bar (imposter.app style!) */}
-      <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
-        <span className="rounded-full bg-indigo-950 px-2.5 py-0.5 uppercase text-indigo-200">
-          {cfg.mode === 'undercover' ? '🎭 Undercover' : cfg.mode === 'chaos' ? '💥 Chaos' : '🕵️ Classic'}
-        </span>
-        <span className="rounded-full bg-zinc-200/80 px-2.5 py-0.5 text-zinc-700">
-          {cfg.category === 'all' ? 'All Packs (108)' : cfg.category}
-        </span>
-        <span className="rounded-full bg-zinc-200/80 px-2.5 py-0.5 text-zinc-700">
-          {cfg.answerSec}s/turn · {cfg.voteSec}s vote
-        </span>
-        {cfg.lastChance !== false && (
-          <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-rose-800">🎯 Steal ON</span>
-        )}
-      </div>
+      {/* Hairline Progress Bar */}
+      {(gs.phase === 'answer' || gs.phase === 'voting' || gs.phase === 'impostor_guess') && gs.endsAt && (
+        <div className="mt-3 h-0.5 w-full overflow-hidden rounded-full bg-white/10">
+          <div
+            className={`h-full transition-all duration-200 ${gs.phase === 'voting' || gs.phase === 'impostor_guess' ? 'bg-rose-400' : 'bg-indigo-400'}`}
+            style={{ width: `${Math.min(100, (secsLeft / phaseMax) * 100)}%` }}
+          />
+        </div>
+      )}
 
-      {/* Host Configurable Rules Drawer */}
+      {/* Clean Settings Panel */}
       {isHost && rulesOpen && (
-        <div className="space-y-3 rounded-2xl border border-indigo-400/30 bg-[#0f1117] p-4 text-xs text-white shadow-xl">
-          <div className="font-bold uppercase tracking-wider text-indigo-300">Match Setup (imposter.app Modes)</div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <label className="space-y-1 font-semibold text-zinc-300">
-              Game Mode
-              <select value={draftCfg.mode || 'classic'} onChange={(e) => setDraftCfg((c) => ({ ...c, mode: e.target.value }))} className="h-9 w-full rounded-lg border border-white/15 bg-white/10 px-2 text-white">
-                <option value="classic" className="text-black">Classic (Mr. White)</option>
-                <option value="undercover" className="text-black">Undercover (Twin Word)</option>
-                <option value="chaos" className="text-black">Chaos (Impostor + Undercover)</option>
+        <div className="mt-4 space-y-3 rounded-2xl border border-white/10 bg-[#151822] p-4 text-xs">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            <label className="space-y-1 text-zinc-400">
+              Mode
+              <select value={draftCfg.mode || 'classic'} onChange={(e) => setDraftCfg((c) => ({ ...c, mode: e.target.value }))} className="h-9 w-full rounded-lg border border-white/10 bg-[#0d0f15] px-2 text-white">
+                <option value="classic">Classic</option>
+                <option value="undercover">Undercover</option>
+                <option value="chaos">Chaos (4+P)</option>
               </select>
             </label>
-            <label className="space-y-1 font-semibold text-zinc-300">
+            <label className="space-y-1 text-zinc-400">
+              Pack
+              <select value={draftCfg.category || 'all'} onChange={(e) => setDraftCfg((c) => ({ ...c, category: e.target.value }))} className="h-9 w-full rounded-lg border border-white/10 bg-[#0d0f15] px-2 text-white">
+                <option value="all">All (108)</option>
+                <option value="Nepal Specials">Nepal</option>
+                <option value="Food & Drink">Food &amp; Drink</option>
+                <option value="Animals & Nature">Animals &amp; Nature</option>
+                <option value="Objects & Tech">Objects &amp; Tech</option>
+                <option value="Travel">Travel</option>
+                <option value="Outdoors">Outdoors</option>
+                <option value="Indoors">Indoors</option>
+                <option value="Work & Study">Work &amp; Study</option>
+                <option value="Leisure">Leisure</option>
+                <option value="Event">Event</option>
+                <option value="Public Place">Public Place</option>
+              </select>
+            </label>
+            <label className="space-y-1 text-zinc-400">
               Impostors
-              <select value={draftCfg.impostorCount} onChange={(e) => setDraftCfg((c) => ({ ...c, impostorCount: Number(e.target.value) }))} className="h-9 w-full rounded-lg border border-white/15 bg-white/10 px-2 text-white">
-                <option value={1} className="text-black">1 Impostor</option>
-                <option value={2} className="text-black">2 Impostors (5+P)</option>
+              <select value={draftCfg.impostorCount} onChange={(e) => setDraftCfg((c) => ({ ...c, impostorCount: Number(e.target.value) }))} className="h-9 w-full rounded-lg border border-white/10 bg-[#0d0f15] px-2 text-white">
+                <option value={1}>1</option>
+                <option value={2}>2 (5+P)</option>
               </select>
             </label>
-            <label className="space-y-1 font-semibold text-zinc-300">
-              Max Rounds
-              <select value={draftCfg.maxRounds} onChange={(e) => setDraftCfg((c) => ({ ...c, maxRounds: Number(e.target.value) }))} className="h-9 w-full rounded-lg border border-white/15 bg-white/10 px-2 text-white">
-                <option value={2} className="text-black">2 Rounds</option>
-                <option value={3} className="text-black">3 Rounds</option>
-                <option value={4} className="text-black">4 Rounds</option>
+            <label className="space-y-1 text-zinc-400">
+              Rounds
+              <select value={draftCfg.maxRounds} onChange={(e) => setDraftCfg((c) => ({ ...c, maxRounds: Number(e.target.value) }))} className="h-9 w-full rounded-lg border border-white/10 bg-[#0d0f15] px-2 text-white">
+                <option value={2}>2</option>
+                <option value={3}>3</option>
+                <option value={4}>4</option>
               </select>
             </label>
-            <label className="space-y-1 font-semibold text-zinc-300">
-              Word Pack
-              <select value={draftCfg.category || 'all'} onChange={(e) => setDraftCfg((c) => ({ ...c, category: e.target.value }))} className="h-9 w-full rounded-lg border border-white/15 bg-white/10 px-2 text-white">
-                <option value="all" className="text-black">All Mixed (108)</option>
-                <option value="Nepal Specials" className="text-black">🇳🇵 Nepal Specials</option>
-                <option value="Food & Drink" className="text-black">Food &amp; Drink</option>
-                <option value="Animals & Nature" className="text-black">Animals &amp; Nature</option>
-                <option value="Objects & Tech" className="text-black">Objects &amp; Tech</option>
-                <option value="Travel" className="text-black">Travel</option>
-                <option value="Outdoors" className="text-black">Outdoors</option>
-                <option value="Indoors" className="text-black">Indoors</option>
-                <option value="Work & Study" className="text-black">Work &amp; Study</option>
-                <option value="Leisure" className="text-black">Leisure</option>
-                <option value="Event" className="text-black">Event</option>
-                <option value="Public Place" className="text-black">Public Place</option>
+            <label className="space-y-1 text-zinc-400">
+              Turn Time
+              <select value={draftCfg.answerSec} onChange={(e) => setDraftCfg((c) => ({ ...c, answerSec: Number(e.target.value) }))} className="h-9 w-full rounded-lg border border-white/10 bg-[#0d0f15] px-2 text-white">
+                <option value={10}>10s</option>
+                <option value={15}>15s</option>
+                <option value={20}>20s</option>
+                <option value={30}>30s</option>
               </select>
             </label>
-            <label className="space-y-1 font-semibold text-zinc-300">
-              Category Hint
-              <select value={draftCfg.hintMode} onChange={(e) => setDraftCfg((c) => ({ ...c, hintMode: e.target.value }))} className="h-9 w-full rounded-lg border border-white/15 bg-white/10 px-2 text-white">
-                <option value="off" className="text-black">Off (Hardest)</option>
-                <option value="vague" className="text-black">Broad Pack Name</option>
+            <label className="space-y-1 text-zinc-400">
+              Hint
+              <select value={draftCfg.hintMode} onChange={(e) => setDraftCfg((c) => ({ ...c, hintMode: e.target.value }))} className="h-9 w-full rounded-lg border border-white/10 bg-[#0d0f15] px-2 text-white">
+                <option value="off">Off</option>
+                <option value="vague">Category</option>
               </select>
             </label>
-            <label className="space-y-1 font-semibold text-zinc-300">
-              On Tie Vote
-              <select value={draftCfg.tieRule} onChange={(e) => setDraftCfg((c) => ({ ...c, tieRule: e.target.value }))} className="h-9 w-full rounded-lg border border-white/15 bg-white/10 px-2 text-white">
-                <option value="skip" className="text-black">No Elimination</option>
-                <option value="random" className="text-black">Random Eject</option>
+            <label className="space-y-1 text-zinc-400">
+              Tie Vote
+              <select value={draftCfg.tieRule} onChange={(e) => setDraftCfg((c) => ({ ...c, tieRule: e.target.value }))} className="h-9 w-full rounded-lg border border-white/10 bg-[#0d0f15] px-2 text-white">
+                <option value="skip">No Eject</option>
+                <option value="random">Random</option>
               </select>
             </label>
-            <label className="space-y-1 font-semibold text-zinc-300">
-              Per-Turn Clue
-              <select value={draftCfg.answerSec} onChange={(e) => setDraftCfg((c) => ({ ...c, answerSec: Number(e.target.value) }))} className="h-9 w-full rounded-lg border border-white/15 bg-white/10 px-2 text-white">
-                <option value={10} className="text-black">10s / player</option>
-                <option value={15} className="text-black">15s / player</option>
-                <option value={20} className="text-black">20s / player</option>
-                <option value={30} className="text-black">30s / player</option>
+            <label className="space-y-1 text-zinc-400">
+              Vote Time
+              <select value={draftCfg.voteSec} onChange={(e) => setDraftCfg((c) => ({ ...c, voteSec: Number(e.target.value) }))} className="h-9 w-full rounded-lg border border-white/10 bg-[#0d0f15] px-2 text-white">
+                <option value={15}>15s</option>
+                <option value={20}>20s</option>
+                <option value={30}>30s</option>
               </select>
             </label>
-            <label className="space-y-1 font-semibold text-zinc-300">
-              Vote Deadline
-              <select value={draftCfg.voteSec} onChange={(e) => setDraftCfg((c) => ({ ...c, voteSec: Number(e.target.value) }))} className="h-9 w-full rounded-lg border border-white/15 bg-white/10 px-2 text-white">
-                <option value={15} className="text-black">15s</option>
-                <option value={20} className="text-black">20s</option>
-                <option value={30} className="text-black">30s</option>
-              </select>
-            </label>
-            <label className="space-y-1 font-semibold text-zinc-300">
-              Last-Chance Guess
-              <select value={draftCfg.lastChance === false ? 'off' : 'on'} onChange={(e) => setDraftCfg((c) => ({ ...c, lastChance: e.target.value === 'on' }))} className="h-9 w-full rounded-lg border border-white/15 bg-white/10 px-2 text-white">
-                <option value="on" className="text-black">On (15s Steal)</option>
-                <option value="off" className="text-black">Off</option>
+            <label className="space-y-1 text-zinc-400">
+              Steal Guess
+              <select value={draftCfg.lastChance === false ? 'off' : 'on'} onChange={(e) => setDraftCfg((c) => ({ ...c, lastChance: e.target.value === 'on' }))} className="h-9 w-full rounded-lg border border-white/10 bg-[#0d0f15] px-2 text-white">
+                <option value="on">On (15s)</option>
+                <option value="off">Off</option>
               </select>
             </label>
           </div>
-          <label className="block space-y-1 font-semibold text-zinc-300">
-            Optional Custom Word <span className="font-normal text-zinc-400">(use &quot;Word A / Word B&quot; for Undercover!)</span>
-            <input
-              value={customWord}
-              onChange={(e) => setCustomWord(e.target.value)}
-              maxLength={60}
-              placeholder="e.g. Momo / Dumpling or Kathmandu Office"
-              className="h-9 w-full rounded-lg border border-white/15 bg-white/10 px-3 text-base text-white placeholder:text-zinc-500 sm:text-xs"
-            />
-          </label>
+          <input
+            value={customWord}
+            onChange={(e) => setCustomWord(e.target.value)}
+            maxLength={60}
+            placeholder="Custom word (or Word A / Word B for Undercover)"
+            className="h-9 w-full rounded-lg border border-white/10 bg-[#0d0f15] px-3 text-base text-white placeholder:text-zinc-500 sm:text-xs"
+          />
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setRulesOpen(false)} className="rounded-full px-3 py-1.5 font-semibold text-zinc-400">Cancel</button>
+            <button type="button" onClick={() => setRulesOpen(false)} className="px-3 py-1.5 text-zinc-400 hover:text-white">Cancel</button>
             <button
               type="button"
               onClick={() => {
@@ -582,331 +548,219 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
                 setCustomWord('');
                 setRulesOpen(false);
               }}
-              className="rounded-full bg-indigo-500 px-5 py-1.5 font-black text-white hover:bg-indigo-400"
+              className="rounded-full bg-white px-4 py-1.5 font-bold text-[#0d0f15]"
             >
-              Apply &amp; Start Match
+              Start Match
             </button>
           </div>
         </div>
       )}
 
-      {/* Secret Role Card — HOLD ONLY to peek (instant hide on release + 2.5s hard cap!) */}
-      {gs.phase === 'impostor_guess' ? null : gs.phase === 'reveal' ? (
-        <div className={`space-y-2 rounded-3xl p-6 text-center text-white shadow-xl ${gs.winner === 'crew' ? 'bg-gradient-to-br from-emerald-600 to-teal-700' : 'bg-gradient-to-br from-rose-600 to-purple-900'}`}>
-          <div className="text-xs font-black uppercase tracking-widest text-amber-200">
-            {gs.winner === 'crew' ? '🎉 CREW WINS!' : '😈 IMPOSTOR WINS!'}
-          </div>
-          <div className="font-display text-3xl font-black">
-            {impNames.length > 0 && `${impNames.join(' & ')} ${impNames.length > 1 ? 'were Impostors' : 'was the Impostor'}`}
-            {impNames.length > 0 && undercoverPlayer ? ' · ' : ''}
-            {undercoverPlayer && `${undercoverPlayer.name} was Undercover`}
-          </div>
-          <div className="text-sm text-white/90">
-            Secret word: <strong className="rounded-lg bg-black/25 px-2 py-0.5 text-amber-200">{gs.secretPlace}</strong>
-            {gs.undercoverWord && (
-              <span className="ml-2">
-                · Undercover word: <strong className="rounded-lg bg-sky-500/30 px-2 py-0.5 text-sky-200">{gs.undercoverWord}</strong>
-              </span>
-            )}
-            {gs.impostorFinalGuess && (
-              <span className="ml-2 text-xs text-white/75">(Final guess: “{gs.impostorFinalGuess}”)</span>
-            )}
-          </div>
-          {(gs.history || []).length > 0 && (
-            <div className="mt-3 space-y-1 rounded-2xl bg-black/25 p-3 text-left text-[11px]">
-              {gs.history.map((h) => (
-                <div key={h.round} className="flex justify-between gap-2">
-                  <span className="font-bold">R{h.round}:</span>
-                  <span>
-                    {h.outcome === 'ejected'
-                      ? `${h.ejectedName} ejected (${h.ejectedRole.toUpperCase()})`
-                      : h.outcome === 'tie' ? 'Tie — nobody ejected' : 'Skipped — nobody ejected'}
-                  </span>
-                </div>
-              ))}
+      {/* Center Hero Surface */}
+      <div className="mt-5">
+        {gs.phase === 'reveal' ? (
+          <div className="space-y-4 py-4 text-center">
+            <div className={`text-xs font-bold uppercase tracking-[0.2em] ${gs.winner === 'crew' ? 'text-emerald-400' : 'text-rose-400'}`}>
+              {gs.winner === 'crew' ? 'Crew Wins' : 'Impostor Wins'}
             </div>
-          )}
-          <div className="pt-2">
-            <button type="button" onClick={() => send({ type: 'impostor_next' })} className="rounded-full bg-white px-6 py-2.5 text-xs font-black text-[#18181b] shadow">
-              Play Again (Fresh Word)
-            </button>
-          </div>
-        </div>
-      ) : (
-        <button
-          type="button"
-          onPointerDown={startHold}
-          onPointerUp={stopHold}
-          onPointerLeave={stopHold}
-          onPointerCancel={stopHold}
-          onContextMenu={(e) => e.preventDefault()}
-          className={`relative w-full overflow-hidden touch-none select-none rounded-3xl border-2 p-7 text-center text-white shadow-2xl transition ${
-            !holding
-              ? 'border-indigo-400/50 bg-gradient-to-br from-[#0f1117] via-[#1b1636] to-[#0f172a] active:scale-[0.99]'
-              : impostorRole?.isImpostor
-                ? 'border-rose-400 bg-gradient-to-br from-rose-600 via-red-800 to-[#18070f]'
-                : 'border-emerald-400 bg-gradient-to-br from-emerald-600 via-teal-800 to-[#06201a]'
-          }`}
-        >
-          {holding && (
-            <div className="absolute inset-x-0 top-0 h-1.5 bg-black/30">
-              <div className="h-full bg-amber-300 transition-[width] duration-75" style={{ width: `${holdPct}%` }} />
+            <div className="font-display text-3xl font-bold tracking-tight sm:text-4xl">
+              {impNames.length > 0 && impNames.join(' & ')}
+              {impNames.length > 0 && undercoverPlayer ? ' · ' : ''}
+              {undercoverPlayer && `${undercoverPlayer.name}`}
             </div>
-          )}
-          {!holding ? (
-            <div className="space-y-2 py-3">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-500/20 ring-2 ring-indigo-400/40">
-                <Eye size={28} className="text-indigo-200" />
-              </div>
-              <div className="font-display text-2xl font-black tracking-wide">PRESS &amp; HOLD TO PEEK</div>
-              <div className="text-[11px] font-semibold text-indigo-200/80">Secret card · Hides instantly when you release</div>
-            </div>
-          ) : impostorRole?.isImpostor ? (
-            <div className="space-y-1.5 py-2">
-              <div className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-widest text-amber-200">
-                <EyeOff size={13} /> Release to lock card
-              </div>
-              <div className="font-display text-3xl font-black sm:text-4xl">YOU ARE THE IMPOSTOR</div>
-              <div className="text-xs text-rose-100">
-                {impostorRole.hint ? <>Pack hint: <strong>{impostorRole.hint}</strong></> : 'No word — blend in with everyone else!'}
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-1.5 py-2">
-              <div className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-widest text-amber-200">
-                <EyeOff size={13} /> Release to lock card
-              </div>
-              <div className="text-[11px] uppercase tracking-widest text-emerald-200">Your Secret Word</div>
-              <div className="font-display text-3xl font-black sm:text-4xl">{impostorRole?.place || '…'}</div>
-            </div>
-          )}
-        </button>
-      )}
-
-      {/* Phase 1: Turn-by-Turn Clue Queue with Inline Input & Same-Room Spoken Button */}
-      {gs.phase === 'answer' && (() => {
-        const turnOrder = gs.turnOrder || aliveOnline;
-        const turnIdx = gs.turnIdx || 0;
-        const curPlayer = room.players.find((p) => p.id === gs.currentTurnId);
-        const firstPlayer = room.players.find((p) => p.id === turnOrder[0]);
-        const nextPlayer = room.players.find((p) => p.id === turnOrder[turnIdx + 1]);
-        const isMyTurn = gs.currentTurnId === pid;
-        const submitInlineClue = (e) => {
-          e.preventDefault();
-          const txt = clueDraft.trim();
-          if (!txt) return;
-          sfx.pop();
-          send({ type: 'impostor_turn_done', clue: txt });
-          setClueDraft('');
-        };
-        return (
-          <div className="space-y-3 rounded-2xl border-2 border-emerald-300 bg-emerald-50 p-4 text-xs text-emerald-950">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="font-display text-lg font-bold">
-                {isMyTurn
-                  ? `🔥 YOUR TURN! (${secsLeft}s)`
-                  : `🗣️ ${curPlayer?.avatar || ''} ${curPlayer?.name || 'Player'}'s turn (${secsLeft}s)`}
-              </div>
-              <span className="font-mono-num rounded-full bg-emerald-200 px-2.5 py-0.5 text-[10px] font-black text-emerald-950">
-                Turn {Math.min(turnOrder.length, turnIdx + 1)}/{turnOrder.length}
-              </span>
-            </div>
-
-            {turnIdx === 0 && firstPlayer && (
-              <div className="rounded-xl bg-amber-100 px-3 py-1.5 text-[11px] font-bold text-amber-950">
-                🎲 Random pick: <strong>{firstPlayer.avatar} {firstPlayer.name}</strong> goes FIRST this round!
-              </div>
-            )}
-
-            {/* Turn Order Queue */}
-            <div className="flex flex-wrap gap-1.5">
-              {turnOrder.map((id, i) => {
-                const pl = room.players.find((p) => p.id === id);
-                if (!pl) return null;
-                const done = i < turnIdx;
-                const active = i === turnIdx;
-                const clueText = gs.clues?.[id];
-                return (
-                  <div
-                    key={id}
-                    className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-bold transition ${
-                      active
-                        ? 'border-emerald-600 bg-[#18181b] text-amber-300 shadow-sm'
-                        : done
-                          ? 'border-emerald-200 bg-white/90 text-emerald-800'
-                          : 'border-black/10 bg-white/60 text-zinc-500'
-                    }`}
-                  >
-                    <span>{done ? '✅' : active ? '🔥' : `${i + 1}.`} {pl.avatar} {pl.name}</span>
-                    {clueText && <span className="ml-1 font-normal opacity-85">· “{clueText}”</span>}
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Inline Clue Box + Spoken Button (works seamlessly in same room OR online!) */}
-            {isMyTurn ? (
-              <form onSubmit={submitInlineClue} className="space-y-2 pt-1">
-                <div className="flex gap-2">
-                  <input
-                    value={clueDraft}
-                    onChange={(e) => setClueDraft(e.target.value)}
-                    maxLength={60}
-                    placeholder="Type 1-word / short clue…"
-                    className="h-11 min-w-0 flex-1 rounded-xl border-2 border-emerald-500 bg-white px-3 text-base text-[#18181b] focus:outline-none sm:text-sm"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!clueDraft.trim()}
-                    className="shrink-0 rounded-xl bg-emerald-600 px-4 text-xs font-black text-white disabled:opacity-40"
-                  >
-                    Send →
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => { sfx.pop(); send({ type: 'impostor_turn_done' }); }}
-                  className="w-full rounded-xl border border-emerald-400 bg-white py-2 text-[11px] font-black text-emerald-800 hover:bg-emerald-100 active:scale-[0.99]"
-                >
-                  🗣️ I Said It Out Loud (Next: {nextPlayer ? nextPlayer.name : 'Voting!'}) →
-                </button>
-              </form>
-            ) : (
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <span className="text-[11px] text-emerald-800">
-                  {nextPlayer ? `Up next: ${nextPlayer.avatar} ${nextPlayer.name}` : 'After this turn → Voting opens!'}
-                </span>
-                {isHost && (
-                  <div className="flex flex-wrap gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => { sfx.pop(); send({ type: 'impostor_turn_done' }); }}
-                      className="rounded-full bg-emerald-600 px-3.5 py-1.5 text-[11px] font-bold text-white"
-                    >
-                      Skip Turn →
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => send({ type: 'impostor_start_vote' })}
-                      className="rounded-full bg-[#18181b] px-3.5 py-1.5 text-[11px] font-bold text-white"
-                    >
-                      Vote Now
-                    </button>
-                  </div>
+            <div className="space-y-1 text-sm text-zinc-400">
+              <div>
+                Word <span className="ml-1 font-bold text-white">{gs.secretPlace}</span>
+                {gs.undercoverWord && (
+                  <span className="ml-3">Twin <span className="ml-1 font-bold text-sky-300">{gs.undercoverWord}</span></span>
                 )}
               </div>
-            )}
-          </div>
-        );
-      })()}
-
-      {/* Imposter.app Signature Twist: Caught Impostor's 15s Last-Chance Guess! */}
-      {gs.phase === 'impostor_guess' && (() => {
-        const caughtImp = room.players.find((p) => p.id === gs.caughtImpId);
-        const amCaught = gs.caughtImpId === pid;
-        return (
-          <div className="space-y-3 rounded-3xl border-4 border-[#18181b] bg-gradient-to-br from-rose-700 via-red-800 to-purple-950 p-6 text-center text-white shadow-2xl">
-            <div className="text-[11px] font-black uppercase tracking-widest text-amber-300">
-              🎯 LAST-CHANCE STEAL ({secsLeft}s left!)
+              {gs.impostorFinalGuess && (
+                <div className="text-xs text-zinc-500">Final guess: “{gs.impostorFinalGuess}”</div>
+              )}
             </div>
-            <h2 className="font-display text-2xl font-black sm:text-3xl">
-              {amCaught ? 'You were caught! Guess the secret location to STEAL THE WIN!' : `${caughtImp?.avatar || ''} ${caughtImp?.name || 'Impostor'} was caught — guessing the word!`}
-            </h2>
-            {amCaught ? (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (!finalGuess.trim()) return;
-                  send({ type: 'impostor_guess', guess: finalGuess.trim() });
-                  setFinalGuess('');
-                }}
-                className="mx-auto flex max-w-sm gap-2 pt-1"
-              >
-                <input
-                  autoFocus
-                  value={finalGuess}
-                  onChange={(e) => setFinalGuess(e.target.value)}
-                  placeholder="Type the secret location…"
-                  className="h-12 min-w-0 flex-1 rounded-xl bg-white px-4 text-base font-bold text-[#18181b] sm:text-sm"
-                />
-                <button type="submit" disabled={!finalGuess.trim()} className="rounded-xl bg-amber-400 px-5 text-xs font-black text-[#18181b] disabled:opacity-40">
-                  Steal!
-                </button>
-              </form>
-            ) : (
-              <div className="text-xs font-semibold text-rose-100">Shhh — don&apos;t say the location out loud!</div>
+            <button
+              type="button"
+              onClick={() => send({ type: 'impostor_next' })}
+              className="mt-2 rounded-full bg-white px-7 py-2.5 text-xs font-bold text-[#0d0f15] transition active:scale-95"
+            >
+              Play Again
+            </button>
+          </div>
+        ) : gs.phase === 'impostor_guess' ? (() => {
+          const caughtImp = room.players.find((p) => p.id === gs.caughtImpId);
+          const amCaught = gs.caughtImpId === pid;
+          return (
+            <div className="space-y-4 py-5 text-center">
+              <div className="text-xs font-bold uppercase tracking-[0.2em] text-rose-400">Last Chance · {secsLeft}s</div>
+              <h2 className="font-display text-2xl font-bold sm:text-3xl">
+                {amCaught ? 'Guess the word to steal the win' : `${caughtImp?.name || 'Impostor'} is guessing…`}
+              </h2>
+              {amCaught && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!finalGuess.trim()) return;
+                    send({ type: 'impostor_guess', guess: finalGuess.trim() });
+                    setFinalGuess('');
+                  }}
+                  className="mx-auto flex max-w-xs gap-2"
+                >
+                  <input
+                    autoFocus
+                    value={finalGuess}
+                    onChange={(e) => setFinalGuess(e.target.value)}
+                    placeholder="Secret word…"
+                    className="h-11 min-w-0 flex-1 rounded-xl border border-white/15 bg-[#151822] px-3.5 text-base text-white placeholder:text-zinc-500 sm:text-sm"
+                  />
+                  <button type="submit" disabled={!finalGuess.trim()} className="rounded-xl bg-rose-500 px-4 text-xs font-bold text-white disabled:opacity-40">
+                    Guess
+                  </button>
+                </form>
+              )}
+            </div>
+          );
+        })() : (
+          /* UNIQUE Signature Hold-to-Peek Card */
+          <button
+            type="button"
+            onPointerDown={startHold}
+            onPointerUp={stopHold}
+            onPointerLeave={stopHold}
+            onPointerCancel={stopHold}
+            onContextMenu={(e) => e.preventDefault()}
+            className={`relative flex min-h-[190px] w-full flex-col items-center justify-center overflow-hidden touch-none select-none rounded-3xl border transition ${
+              !holding
+                ? 'border-white/10 bg-[#141824] hover:border-white/20'
+                : impostorRole?.isImpostor
+                  ? 'border-rose-400/60 bg-gradient-to-b from-rose-950 to-[#1a0b12]'
+                  : 'border-emerald-400/60 bg-gradient-to-b from-emerald-950 to-[#081a16]'
+            }`}
+          >
+            {holding && (
+              <div className="absolute inset-x-0 top-0 h-1 bg-black/40">
+                <div className="h-full bg-white/90 transition-[width] duration-75" style={{ width: `${holdPct}%` }} />
+              </div>
             )}
-          </div>
-        );
-      })()}
+            {!holding ? (
+              <div className="space-y-3 text-center">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-white/6 text-zinc-200 ring-1 ring-white/12">
+                  <Eye size={20} />
+                </div>
+                <div className="font-display text-lg font-semibold tracking-wide text-zinc-100">Hold to reveal</div>
+              </div>
+            ) : impostorRole?.isImpostor ? (
+              <div className="space-y-2 text-center">
+                <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-rose-300">Impostor</div>
+                <div className="font-display text-3xl font-bold sm:text-4xl">No Word</div>
+                {impostorRole.hint && <div className="text-xs text-rose-200/80">{impostorRole.hint}</div>}
+              </div>
+            ) : (
+              <div className="space-y-2 text-center">
+                <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-emerald-300">Secret Word</div>
+                <div className="font-display text-3xl font-bold sm:text-4xl">{impostorRole?.place || '…'}</div>
+              </div>
+            )}
+          </button>
+        )}
+      </div>
 
-      {/* Per-Round Vote Tally Screen */}
-      {gs.phase === 'round_result' && lr && (
-        <div className="space-y-3 rounded-2xl border-2 border-black/15 bg-white p-5 text-center shadow-sm">
-          <div className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Round {lr.round} Vote Result</div>
-          <div className="font-display text-2xl font-black text-[#18181b]">
-            {lr.outcome === 'ejected'
-              ? `${lr.ejectedName} was ejected — ${lr.ejectedRole === 'impostor' ? 'IMPOSTOR! 😈' : 'INNOCENT CREW 😬'}`
-              : lr.outcome === 'tie' ? 'Vote Tied — Nobody Ejected!' : 'Skipped — Nobody Ejected!'}
-          </div>
-          <div className="flex flex-wrap justify-center gap-2 text-xs">
-            {Object.entries(lr.counts || {}).map(([id, cnt]) => {
-              const pl = room.players.find((x) => x.id === id);
+      {/* Phase 1: Turn-by-Turn Clues */}
+      {gs.phase === 'answer' && (
+        <div className="mt-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-center gap-1.5 text-[11px]">
+            {turnOrder.map((id, i) => {
+              const pl = room.players.find((p) => p.id === id);
+              if (!pl) return null;
+              const done = i < turnIdx;
+              const active = i === turnIdx;
+              const cl = gs.clues?.[id];
               return (
-                <span key={id} className="rounded-full bg-zinc-100 px-3 py-1 font-bold">
-                  {pl?.avatar} {pl?.name || 'Player'}: {cnt}
+                <span
+                  key={id}
+                  className={`rounded-full px-3 py-1 transition ${
+                    active
+                      ? 'bg-white font-bold text-[#0d0f15]'
+                      : done
+                        ? 'bg-white/8 text-zinc-300'
+                        : 'text-zinc-500'
+                  }`}
+                >
+                  {pl.avatar} {pl.name}{cl ? ` · “${cl}”` : ''}
                 </span>
               );
             })}
-            {lr.skips > 0 && <span className="rounded-full bg-amber-100 px-3 py-1 font-bold text-amber-900">Skip: {lr.skips}</span>}
           </div>
-          <button type="button" onClick={() => send({ type: 'impostor_continue' })} className="rounded-full bg-[#18181b] px-6 py-2.5 text-xs font-bold text-white">
-            Start Round {(gs.round || 1) + 1}/{cfg.maxRounds} ({cfg.answerSec || 30}s clue) →
-          </button>
+
+          {isMyTurn ? (
+            <form onSubmit={submitClue} className="space-y-2">
+              <div className="flex gap-2">
+                <input
+                  value={clueDraft}
+                  onChange={(e) => setClueDraft(e.target.value)}
+                  maxLength={60}
+                  placeholder="Your 1-word clue…"
+                  className="h-11 min-w-0 flex-1 rounded-xl border border-white/15 bg-[#151822] px-3.5 text-base text-white placeholder:text-zinc-500 focus:border-white/40 focus:outline-none sm:text-sm"
+                />
+                <button type="submit" disabled={!clueDraft.trim()} className="rounded-xl bg-white px-4 text-xs font-bold text-[#0d0f15] disabled:opacity-35">
+                  Send
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => { sfx.pop(); send({ type: 'impostor_turn_done' }); }}
+                className="w-full py-1.5 text-center text-[11px] font-medium text-zinc-400 hover:text-white"
+              >
+                Said it out loud {nextPlayer ? `→ ${nextPlayer.name}` : '→ Vote'}
+              </button>
+            </form>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-zinc-400">
+              <span>{curPlayer?.avatar} <strong className="text-zinc-200">{curPlayer?.name}</strong> is giving a clue</span>
+              {isHost && (
+                <div className="flex gap-3">
+                  <button type="button" onClick={() => send({ type: 'impostor_turn_done' })} className="font-semibold text-zinc-300 hover:text-white">Skip</button>
+                  <button type="button" onClick={() => send({ type: 'impostor_start_vote' })} className="font-semibold text-rose-300 hover:text-rose-200">Vote now</button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
-      {/* Phase 2: 20s Voting Time (with All Clues Recap Board!) */}
+      {/* Phase 2: Voting */}
       {gs.phase === 'voting' && (
-        <div className="space-y-3">
+        <div className="mt-5 space-y-3">
           {Object.keys(gs.clues || {}).length > 0 && (
-            <div className="space-y-1.5 rounded-2xl border border-black/10 bg-zinc-50 p-3 text-xs">
-              <div className="text-[10px] font-black uppercase tracking-widest text-zinc-500">All Clues — Round {gs.round || 1}</div>
-              <div className="flex flex-wrap gap-1.5">
-                {(gs.turnOrder || aliveOnline).map((id) => {
-                  const pl = room.players.find((p) => p.id === id);
-                  const cl = gs.clues?.[id];
-                  if (!pl || !cl) return null;
-                  return (
-                    <span key={id} className="rounded-xl border border-black/10 bg-white px-2.5 py-1 font-bold text-[#18181b]">
-                      {pl.avatar} {pl.name}: <span className="font-normal text-zinc-600">“{cl}”</span>
-                    </span>
-                  );
-                })}
-              </div>
+            <div className="flex flex-wrap justify-center gap-1.5 text-[11px] text-zinc-300">
+              {(gs.turnOrder || aliveOnline).map((id) => {
+                const pl = room.players.find((p) => p.id === id);
+                const cl = gs.clues?.[id];
+                if (!pl || !cl) return null;
+                return (
+                  <span key={id} className="rounded-full bg-white/6 px-2.5 py-1">
+                    {pl.avatar} {pl.name}: <span className="text-zinc-400">“{cl}”</span>
+                  </span>
+                );
+              })}
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-rose-700">
-            <span className="uppercase tracking-wider">
-              {amAlive ? `🗳️ Vote Round ${gs.round || 1} (${votedCount}/${aliveOnline.length} voted · ${secsLeft}s left)` : '👻 You were ejected — spectating'}
-            </span>
-            {eliminatedIds.length > 0 && (
-              <span className="text-[11px] font-semibold text-zinc-400">
-                Out: {eliminatedIds.map((id) => room.players.find((p) => p.id === id)?.name).filter(Boolean).join(', ')}
-              </span>
-            )}
+          <div className="text-center text-[11px] text-zinc-400">
+            {amAlive ? `Vote the Impostor · ${votedCount}/${aliveOnline.length}` : 'Eliminated — spectating'}
           </div>
 
           {amAlive && (
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-2">
               {orderedVotePlayers.map((p) => (
                 <button
                   key={p.id}
                   type="button"
                   onClick={() => { sfx.move(); send({ type: 'impostor_vote', targetId: p.id }); }}
-                  className={`rounded-xl border-2 p-3 text-xs font-bold transition active:scale-95 ${
-                    myVote === p.id ? 'border-rose-500 bg-rose-50 text-rose-900 shadow-sm' : 'border-black/10 bg-white hover:border-rose-300'
+                  className={`rounded-xl border px-3 py-3 text-xs font-semibold transition active:scale-[0.98] ${
+                    myVote === p.id
+                      ? 'border-rose-400 bg-rose-500/20 text-white'
+                      : 'border-white/10 bg-[#151822] text-zinc-200 hover:border-white/25'
                   }`}
                 >
                   {p.avatar} {p.name}
@@ -915,25 +769,48 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
               <button
                 type="button"
                 onClick={() => { sfx.move(); send({ type: 'impostor_vote', targetId: 'skip' }); }}
-                className={`rounded-xl border-2 p-3 text-xs font-bold transition active:scale-95 ${
-                  myVote === 'skip' ? 'border-amber-500 bg-amber-50 text-amber-900' : 'border-dashed border-black/20 bg-zinc-50 text-zinc-600'
+                className={`rounded-xl border px-3 py-3 text-xs font-semibold transition ${
+                  myVote === 'skip'
+                    ? 'border-amber-400 bg-amber-500/15 text-amber-200'
+                    : 'border-dashed border-white/12 text-zinc-400 hover:text-white'
                 }`}
               >
-                ⏭ Skip Vote
+                Skip
               </button>
             </div>
           )}
 
           {isHost && (
-            <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => send({ type: 'impostor_end_round' })} className="rounded-full border border-black/15 bg-white px-4 py-1.5 text-xs font-bold text-zinc-700">
-                Tally Votes Now
-              </button>
-              <button type="button" onClick={() => send({ type: 'impostor_reveal' })} className="rounded-full border border-rose-200 bg-rose-50 px-4 py-1.5 text-xs font-semibold text-rose-700">
-                End Match &amp; Reveal
-              </button>
+            <div className="flex justify-center gap-4 pt-1 text-[11px] text-zinc-500">
+              <button type="button" onClick={() => send({ type: 'impostor_end_round' })} className="hover:text-zinc-200">Tally now</button>
+              <button type="button" onClick={() => send({ type: 'impostor_reveal' })} className="hover:text-rose-300">Reveal</button>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Round Result Tally */}
+      {gs.phase === 'round_result' && lr && (
+        <div className="mt-5 space-y-3 text-center">
+          <div className="font-display text-xl font-bold">
+            {lr.outcome === 'ejected'
+              ? `${lr.ejectedName} was ${lr.ejectedRole === 'impostor' ? 'Impostor' : 'Innocent'}`
+              : lr.outcome === 'tie' ? 'Tie — nobody ejected' : 'Skipped — nobody ejected'}
+          </div>
+          <div className="flex flex-wrap justify-center gap-1.5 text-[11px] text-zinc-400">
+            {Object.entries(lr.counts || {}).map(([id, cnt]) => {
+              const pl = room.players.find((x) => x.id === id);
+              return <span key={id} className="rounded-full bg-white/6 px-2.5 py-0.5">{pl?.avatar} {pl?.name}: {cnt}</span>;
+            })}
+            {lr.skips > 0 && <span className="rounded-full bg-white/6 px-2.5 py-0.5">Skip: {lr.skips}</span>}
+          </div>
+          <button
+            type="button"
+            onClick={() => send({ type: 'impostor_continue' })}
+            className="rounded-full bg-white px-6 py-2 text-xs font-bold text-[#0d0f15]"
+          >
+            Next Round →
+          </button>
         </div>
       )}
     </div>
