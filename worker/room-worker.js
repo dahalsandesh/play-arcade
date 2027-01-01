@@ -159,6 +159,49 @@ const IMPOSTOR_PLACES = [
   { place: 'Drive-In Cinema', hint: 'Leisure' },
   { place: 'Street Festival', hint: 'Event' },
   { place: 'Antique Shop', hint: 'Indoors' },
+  // Extra imposter.app-style Everyday, Nature, Animals, Tech & Pop Culture packs!
+  { place: 'Red Panda', hint: 'Animals & Nature' },
+  { place: 'Snow Leopard', hint: 'Animals & Nature' },
+  { place: 'Dolphin', hint: 'Animals & Nature' },
+  { place: 'Volcano', hint: 'Animals & Nature' },
+  { place: 'Waterfall', hint: 'Animals & Nature' },
+  { place: 'Penguin', hint: 'Animals & Nature' },
+  { place: 'Flamingo', hint: 'Animals & Nature' },
+  { place: 'Chameleon', hint: 'Animals & Nature' },
+  { place: 'Polar Bear', hint: 'Animals & Nature' },
+  { place: 'Thunderstorm', hint: 'Animals & Nature' },
+  { place: 'Smartwatch', hint: 'Objects & Tech' },
+  { place: 'Power Bank', hint: 'Objects & Tech' },
+  { place: 'Drone', hint: 'Objects & Tech' },
+  { place: 'Bluetooth Speaker', hint: 'Objects & Tech' },
+  { place: 'Telescope', hint: 'Objects & Tech' },
+  { place: 'Projector', hint: 'Objects & Tech' },
+  { place: 'Coffee Grinder', hint: 'Objects & Tech' },
+  { place: 'Mechanical Keyboard', hint: 'Objects & Tech' },
+  { place: 'VR Headset', hint: 'Objects & Tech' },
+  { place: 'Polaroid Camera', hint: 'Objects & Tech' },
+  { place: 'Dal Bhat', hint: 'Nepal Specials' },
+  { place: 'Pashupatinath', hint: 'Nepal Specials' },
+  { place: 'Boudhanath', hint: 'Nepal Specials' },
+  { place: 'Nagarkot', hint: 'Nepal Specials' },
+  { place: 'Chitwan Safari', hint: 'Nepal Specials' },
+  { place: 'Swayambhu', hint: 'Nepal Specials' },
+  { place: 'Juju Dhau', hint: 'Nepal Specials' },
+  { place: 'Pathao Ride', hint: 'Nepal Specials' },
+  { place: 'Dashain Tika', hint: 'Nepal Specials' },
+  { place: 'Annapurna Base', hint: 'Nepal Specials' },
+];
+
+const UNDERCOVER_PAIRS = [
+  ['Coffee', 'Tea'], ['Momo', 'Dumpling'], ['Beach', 'Island'], ['Cat', 'Tiger'],
+  ['Laptop', 'Tablet'], ['Pizza', 'Burger'], ['Guitar', 'Violin'], ['Snow', 'Rain'],
+  ['Sunrise', 'Sunset'], ['Movie', 'Series'], ['Football', 'Futsal'], ['Cake', 'Cupcake'],
+  ['River', 'Lake'], ['Bus', 'Train'], ['Hotel', 'Resort'], ['Doctor', 'Nurse'],
+  ['Dog', 'Wolf'], ['Honey', 'Sugar'], ['Chai', 'Latte'], ['Bicycle', 'Scooter'],
+  ['Library', 'Bookshop'], ['Helmet', 'Cap'], ['Ocean', 'Pool'], ['Boots', 'Sneakers'],
+  ['Lemon', 'Lime'], ['Butter', 'Cheese'], ['Pancake', 'Waffle'], ['Spider', 'Ant'],
+  ['Mirror', 'Window'], ['Campfire', 'Fireplace'], ['Jacket', 'Hoodie'], ['Passport', 'Visa'],
+  ['Balloon', 'Bubble'], ['Clock', 'Watch'], ['Apple', 'Pear'], ['Gold', 'Silver'],
 ];
 
 const BUZZER_PROMPTS = [
@@ -984,6 +1027,8 @@ export class GameRoom {
     if (this.game === 'impostor' && gs.phase !== 'reveal') {
       delete gs.impostorIds;
       delete gs.impostorId;
+      delete gs.undercoverId;
+      delete gs.undercoverWord;
       delete gs.secretPlace;
       delete gs.secretHint;
     }
@@ -1013,13 +1058,20 @@ export class GameRoom {
         payload.tabooCard = { word: this.gameState.word, banned: this.gameState.banned, cat: this.gameState.cat };
       }
       if (this.game === 'impostor' && this.gameState.phase !== 'reveal') {
-        const isImp = Array.isArray(this.gameState.impostorIds)
-          ? this.gameState.impostorIds.includes(pid)
-          : this.gameState.impostorId === pid;
-        const showHint = this.gameState.config?.hintMode === 'vague';
-        payload.impostorRole = isImp
-          ? { isImpostor: true, hint: showHint ? this.gameState.secretHint : '' }
-          : { isImpostor: false, place: this.gameState.secretPlace };
+        const gs = this.gameState;
+        const isImp = Array.isArray(gs.impostorIds)
+          ? gs.impostorIds.includes(pid)
+          : gs.impostorId === pid;
+        const isUndercover = Boolean(gs.undercoverId && gs.undercoverId === pid);
+        const showHint = gs.config?.hintMode === 'vague';
+        if (isUndercover) {
+          // Undercover deliberately looks like a normal word card — no label spoiler!
+          payload.impostorRole = { isImpostor: false, disguised: true, place: gs.undercoverWord };
+        } else if (isImp) {
+          payload.impostorRole = { isImpostor: true, hint: showHint ? gs.secretHint : '' };
+        } else {
+          payload.impostorRole = { isImpostor: false, place: gs.secretPlace };
+        }
       }
       this.send(ws, payload);
     }
@@ -1443,8 +1495,11 @@ export class GameRoom {
     this.clearTimers();
     const online = this.connectedPlayers();
     const maxImpAllowed = online.length >= 5 ? 2 : 1;
+    const mode = ['classic', 'undercover', 'chaos'].includes(rawCfg.mode) ? rawCfg.mode : 'classic';
+    const effectiveMode = mode === 'chaos' && online.length < 4 ? 'undercover' : mode;
     const config = {
-      impostorCount: Math.max(1, Math.min(maxImpAllowed, Number(rawCfg.impostorCount) || 1)),
+      mode: effectiveMode,
+      impostorCount: effectiveMode === 'undercover' ? 1 : Math.max(1, Math.min(maxImpAllowed, Number(rawCfg.impostorCount) || 1)),
       maxRounds: [2, 3, 4].includes(Number(rawCfg.maxRounds)) ? Number(rawCfg.maxRounds) : 3,
       hintMode: rawCfg.hintMode === 'vague' ? 'vague' : 'off',
       tieRule: rawCfg.tieRule === 'random' ? 'random' : 'skip',
@@ -1453,27 +1508,68 @@ export class GameRoom {
       lastChance: rawCfg.lastChance !== false,
       category: String(rawCfg.category || 'all'),
     };
-    const catPool = config.category && config.category !== 'all'
-      ? IMPOSTOR_PLACES.filter((x) => x.hint === config.category)
-      : IMPOSTOR_PLACES;
-    const poolPlaces = catPool.length >= 4 ? catPool : IMPOSTOR_PLACES;
-    const pick = this.drawUnique(`impostor_places:${config.category}`, poolPlaces) || randFrom(poolPlaces);
-    // Avoid picking the exact same impostor back-to-back whenever possible
+
+    const customRaw = String(rawCfg.customWord || '').trim().slice(0, 60);
+    let secretPlace = '';
+    let secretHint = 'Custom';
+    let undercoverWord = '';
+
+    if (effectiveMode === 'undercover' || effectiveMode === 'chaos') {
+      if (customRaw && customRaw.includes('/')) {
+        const [a, b] = customRaw.split('/').map((s) => s.trim());
+        secretPlace = a || 'Coffee';
+        undercoverWord = b || 'Tea';
+      } else {
+        const pair = this.drawUnique('undercover_pairs', UNDERCOVER_PAIRS) || UNDERCOVER_PAIRS[0];
+        const flip = Math.random() < 0.5;
+        secretPlace = flip ? pair[0] : pair[1];
+        undercoverWord = flip ? pair[1] : pair[0];
+        secretHint = 'Twin Word';
+      }
+    } else if (customRaw) {
+      secretPlace = customRaw;
+      secretHint = 'Custom';
+    } else {
+      const catPool = config.category && config.category !== 'all'
+        ? IMPOSTOR_PLACES.filter((x) => x.hint === config.category)
+        : IMPOSTOR_PLACES;
+      const poolPlaces = catPool.length >= 4 ? catPool : IMPOSTOR_PLACES;
+      const pick = this.drawUnique(`impostor_places:${config.category}`, poolPlaces) || randFrom(poolPlaces);
+      secretPlace = pick.place;
+      secretHint = pick.hint;
+    }
+
+    // Avoid picking the exact same special role player back-to-back
     const pool = shuffle(online.map((p) => p.id));
     const freshPool = pool.filter((id) => !this.lastImpostorIds.includes(id));
-    const chosen = [...freshPool, ...pool.filter((id) => this.lastImpostorIds.includes(id))].slice(0, Math.min(config.impostorCount, Math.max(1, online.length)));
-    this.lastImpostorIds = chosen;
+    const orderedPool = [...freshPool, ...pool.filter((id) => this.lastImpostorIds.includes(id))];
+
+    let impostorIds = [];
+    let undercoverId = null;
+    if (effectiveMode === 'undercover') {
+      undercoverId = orderedPool[0] || null;
+      impostorIds = undercoverId ? [undercoverId] : [];
+    } else if (effectiveMode === 'chaos') {
+      impostorIds = orderedPool.slice(0, 1);
+      undercoverId = orderedPool[1] || null;
+      if (undercoverId) impostorIds.push(undercoverId);
+    } else {
+      impostorIds = orderedPool.slice(0, Math.min(config.impostorCount, Math.max(1, online.length)));
+    }
+    this.lastImpostorIds = impostorIds;
 
     this.gameState = {
-      phase: 'answer', // 'answer' (turn-by-turn clue deadline) -> 'voting' (vote deadline) -> 'round_result' -> 'reveal'
+      phase: 'answer',
       round: 1,
       config,
       aliveIds: online.map((p) => p.id),
       eliminatedIds: [],
-      impostorIds: chosen,
-      impostorId: chosen[0] || null,
-      secretPlace: pick.place,
-      secretHint: pick.hint,
+      impostorIds,
+      impostorId: impostorIds[0] || null,
+      undercoverId,
+      secretPlace,
+      secretHint,
+      undercoverWord,
       turnOrder: [],
       turnIdx: 0,
       currentTurnId: null,
@@ -1482,10 +1578,11 @@ export class GameRoom {
       voteOrder: shuffle(online.map((p) => p.id)),
       history: [],
       lastRound: null,
-      winner: null, // 'crew' | 'impostor'
+      winner: null,
       endsAt: null,
     };
-    this.addSystemMsg(`🕵️ Impostor Match started! Round 1/${config.maxRounds} · Turn-by-turn (${config.answerSec}s each)`);
+    const modeLabel = effectiveMode === 'undercover' ? 'UNDERCOVER' : effectiveMode === 'chaos' ? 'CHAOS' : 'CLASSIC';
+    this.addSystemMsg(`🕵️ ${modeLabel} Impostor started! R1/${config.maxRounds} · ${config.answerSec}s each`);
     this.startImpostorAnswerPhase();
   }
 

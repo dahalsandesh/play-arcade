@@ -306,24 +306,30 @@ export function TugGame({ room, pid, send }) {
 export function ImpostorGame({ room, pid, impostorRole, send }) {
   const gs = room.gameState || {};
   const isHost = room.hostId === pid;
-  const cfg = gs.config || { impostorCount: 1, maxRounds: 3, hintMode: 'off', tieRule: 'skip', answerSec: 15, voteSec: 20, lastChance: true, category: 'all' };
+  const cfg = gs.config || { mode: 'classic', impostorCount: 1, maxRounds: 3, hintMode: 'off', tieRule: 'skip', answerSec: 15, voteSec: 20, lastChance: true, category: 'all' };
   const hostPlayer = room.players.find((p) => p.id === room.hostId);
   const votes = gs.votes || {};
-  const myVote = votes[pid];
   const aliveIds = gs.aliveIds || room.players.filter((p) => p.connected).map((p) => p.id);
   const aliveOnline = aliveIds.filter((id) => room.players.some((p) => p.id === id && p.connected));
   const amAlive = aliveIds.includes(pid);
   const eliminatedIds = gs.eliminatedIds || [];
+  const undercoverPlayer = gs.undercoverId ? room.players.find((p) => p.id === gs.undercoverId) : null;
   const impNames = (gs.impostorIds || (gs.impostorId ? [gs.impostorId] : []))
+    .filter((id) => id !== gs.undercoverId)
     .map((id) => room.players.find((p) => p.id === id)?.name || 'Unknown');
 
   const [holding, setHolding] = useState(false);
+  const [holdPct, setHoldPct] = useState(100);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [draftCfg, setDraftCfg] = useState(cfg);
-  const [clueDraft, setClueDraft] = useState('');
+  const [customWord, setCustomWord] = useState('');
   const [finalGuess, setFinalGuess] = useState('');
   const [secsLeft, setSecsLeft] = useState(0);
   const capTimerRef = useRef(null);
+  const holdRafRef = useRef(null);
+
+  const myVote = votes[pid];
+  const [clueDraft, setClueDraft] = useState('');
 
   useEffect(() => { setDraftCfg(cfg); }, [gs.round, gs.phase]);
   useEffect(() => { setClueDraft(''); }, [gs.turnIdx, gs.round, gs.phase]);
@@ -331,7 +337,9 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
   // Immediately hide role when phase or round changes
   useEffect(() => {
     setHolding(false);
+    setHoldPct(100);
     if (capTimerRef.current) { clearTimeout(capTimerRef.current); capTimerRef.current = null; }
+    if (holdRafRef.current) { cancelAnimationFrame(holdRafRef.current); holdRafRef.current = null; }
   }, [gs.phase, gs.round]);
 
   // Live countdown timer for Answer, Voting, and Impostor Last-Chance Guess phases
@@ -353,19 +361,35 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
     }
   }, [gs.phase]);
 
-  useEffect(() => () => { if (capTimerRef.current) clearTimeout(capTimerRef.current); }, []);
+  useEffect(() => () => {
+    if (capTimerRef.current) clearTimeout(capTimerRef.current);
+    if (holdRafRef.current) cancelAnimationFrame(holdRafRef.current);
+  }, []);
 
-  // Hold-only peek: visible ONLY while pressing & hard-capped at 2.5s!
+  // UNIQUE Hold-only peek: visible ONLY while pressing, smooth 2.5s shrinking neon bar!
   const startHold = (e) => {
     e.preventDefault();
     sfx.pop();
     setHolding(true);
+    setHoldPct(100);
+    const t0 = performance.now();
+    const tickBar = () => {
+      const p = Math.max(0, 100 - ((performance.now() - t0) / 2500) * 100);
+      setHoldPct(p);
+      if (p > 0) holdRafRef.current = requestAnimationFrame(tickBar);
+    };
+    holdRafRef.current = requestAnimationFrame(tickBar);
     if (capTimerRef.current) clearTimeout(capTimerRef.current);
-    capTimerRef.current = setTimeout(() => setHolding(false), 2500);
+    capTimerRef.current = setTimeout(() => {
+      setHolding(false);
+      setHoldPct(100);
+    }, 2500);
   };
   const stopHold = () => {
     if (capTimerRef.current) { clearTimeout(capTimerRef.current); capTimerRef.current = null; }
+    if (holdRafRef.current) { cancelAnimationFrame(holdRafRef.current); holdRafRef.current = null; }
     setHolding(false);
+    setHoldPct(100);
   };
 
   const orderedVotePlayers = (gs.voteOrder?.length ? gs.voteOrder : aliveOnline)
@@ -439,83 +463,128 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
         )}
       </div>
 
+      {/* Compact Active Rules Bar (imposter.app style!) */}
+      <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+        <span className="rounded-full bg-indigo-950 px-2.5 py-0.5 uppercase text-indigo-200">
+          {cfg.mode === 'undercover' ? '🎭 Undercover' : cfg.mode === 'chaos' ? '💥 Chaos' : '🕵️ Classic'}
+        </span>
+        <span className="rounded-full bg-zinc-200/80 px-2.5 py-0.5 text-zinc-700">
+          {cfg.category === 'all' ? 'All Packs (108)' : cfg.category}
+        </span>
+        <span className="rounded-full bg-zinc-200/80 px-2.5 py-0.5 text-zinc-700">
+          {cfg.answerSec}s/turn · {cfg.voteSec}s vote
+        </span>
+        {cfg.lastChance !== false && (
+          <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-rose-800">🎯 Steal ON</span>
+        )}
+      </div>
+
       {/* Host Configurable Rules Drawer */}
       {isHost && rulesOpen && (
-        <div className="space-y-3 rounded-2xl border border-black/15 bg-white p-4 text-xs shadow-sm">
-          <div className="font-bold uppercase tracking-wider text-zinc-500">Match Rules</div>
+        <div className="space-y-3 rounded-2xl border border-indigo-400/30 bg-[#0f1117] p-4 text-xs text-white shadow-xl">
+          <div className="font-bold uppercase tracking-wider text-indigo-300">Match Setup (imposter.app Modes)</div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <label className="space-y-1 font-semibold">
+            <label className="space-y-1 font-semibold text-zinc-300">
+              Game Mode
+              <select value={draftCfg.mode || 'classic'} onChange={(e) => setDraftCfg((c) => ({ ...c, mode: e.target.value }))} className="h-9 w-full rounded-lg border border-white/15 bg-white/10 px-2 text-white">
+                <option value="classic" className="text-black">Classic (Mr. White)</option>
+                <option value="undercover" className="text-black">Undercover (Twin Word)</option>
+                <option value="chaos" className="text-black">Chaos (Impostor + Undercover)</option>
+              </select>
+            </label>
+            <label className="space-y-1 font-semibold text-zinc-300">
               Impostors
-              <select value={draftCfg.impostorCount} onChange={(e) => setDraftCfg((c) => ({ ...c, impostorCount: Number(e.target.value) }))} className="h-9 w-full rounded-lg border border-black/15 px-2">
-                <option value={1}>1 Impostor</option>
-                <option value={2}>2 Impostors (5+P)</option>
+              <select value={draftCfg.impostorCount} onChange={(e) => setDraftCfg((c) => ({ ...c, impostorCount: Number(e.target.value) }))} className="h-9 w-full rounded-lg border border-white/15 bg-white/10 px-2 text-white">
+                <option value={1} className="text-black">1 Impostor</option>
+                <option value={2} className="text-black">2 Impostors (5+P)</option>
               </select>
             </label>
-            <label className="space-y-1 font-semibold">
+            <label className="space-y-1 font-semibold text-zinc-300">
               Max Rounds
-              <select value={draftCfg.maxRounds} onChange={(e) => setDraftCfg((c) => ({ ...c, maxRounds: Number(e.target.value) }))} className="h-9 w-full rounded-lg border border-black/15 px-2">
-                <option value={2}>2 Rounds</option>
-                <option value={3}>3 Rounds</option>
-                <option value={4}>4 Rounds</option>
+              <select value={draftCfg.maxRounds} onChange={(e) => setDraftCfg((c) => ({ ...c, maxRounds: Number(e.target.value) }))} className="h-9 w-full rounded-lg border border-white/15 bg-white/10 px-2 text-white">
+                <option value={2} className="text-black">2 Rounds</option>
+                <option value={3} className="text-black">3 Rounds</option>
+                <option value={4} className="text-black">4 Rounds</option>
               </select>
             </label>
-            <label className="space-y-1 font-semibold">
+            <label className="space-y-1 font-semibold text-zinc-300">
+              Word Pack
+              <select value={draftCfg.category || 'all'} onChange={(e) => setDraftCfg((c) => ({ ...c, category: e.target.value }))} className="h-9 w-full rounded-lg border border-white/15 bg-white/10 px-2 text-white">
+                <option value="all" className="text-black">All Mixed (108)</option>
+                <option value="Nepal Specials" className="text-black">🇳🇵 Nepal Specials</option>
+                <option value="Food & Drink" className="text-black">Food &amp; Drink</option>
+                <option value="Animals & Nature" className="text-black">Animals &amp; Nature</option>
+                <option value="Objects & Tech" className="text-black">Objects &amp; Tech</option>
+                <option value="Travel" className="text-black">Travel</option>
+                <option value="Outdoors" className="text-black">Outdoors</option>
+                <option value="Indoors" className="text-black">Indoors</option>
+                <option value="Work & Study" className="text-black">Work &amp; Study</option>
+                <option value="Leisure" className="text-black">Leisure</option>
+                <option value="Event" className="text-black">Event</option>
+                <option value="Public Place" className="text-black">Public Place</option>
+              </select>
+            </label>
+            <label className="space-y-1 font-semibold text-zinc-300">
               Category Hint
-              <select value={draftCfg.hintMode} onChange={(e) => setDraftCfg((c) => ({ ...c, hintMode: e.target.value }))} className="h-9 w-full rounded-lg border border-black/15 px-2">
-                <option value="off">Off (Hardest)</option>
-                <option value="vague">Broad Category Only</option>
+              <select value={draftCfg.hintMode} onChange={(e) => setDraftCfg((c) => ({ ...c, hintMode: e.target.value }))} className="h-9 w-full rounded-lg border border-white/15 bg-white/10 px-2 text-white">
+                <option value="off" className="text-black">Off (Hardest)</option>
+                <option value="vague" className="text-black">Broad Pack Name</option>
               </select>
             </label>
-            <label className="space-y-1 font-semibold">
+            <label className="space-y-1 font-semibold text-zinc-300">
               On Tie Vote
-              <select value={draftCfg.tieRule} onChange={(e) => setDraftCfg((c) => ({ ...c, tieRule: e.target.value }))} className="h-9 w-full rounded-lg border border-black/15 px-2">
-                <option value="skip">No Elimination</option>
-                <option value="random">Random Eject</option>
+              <select value={draftCfg.tieRule} onChange={(e) => setDraftCfg((c) => ({ ...c, tieRule: e.target.value }))} className="h-9 w-full rounded-lg border border-white/15 bg-white/10 px-2 text-white">
+                <option value="skip" className="text-black">No Elimination</option>
+                <option value="random" className="text-black">Random Eject</option>
               </select>
             </label>
-            <label className="space-y-1 font-semibold">
-              Per-Turn Clue Time
-              <select value={draftCfg.answerSec} onChange={(e) => setDraftCfg((c) => ({ ...c, answerSec: Number(e.target.value) }))} className="h-9 w-full rounded-lg border border-black/15 px-2">
-                <option value={10}>10s / player</option>
-                <option value={15}>15s / player (Default)</option>
-                <option value={20}>20s / player</option>
-                <option value={30}>30s / player</option>
+            <label className="space-y-1 font-semibold text-zinc-300">
+              Per-Turn Clue
+              <select value={draftCfg.answerSec} onChange={(e) => setDraftCfg((c) => ({ ...c, answerSec: Number(e.target.value) }))} className="h-9 w-full rounded-lg border border-white/15 bg-white/10 px-2 text-white">
+                <option value={10} className="text-black">10s / player</option>
+                <option value={15} className="text-black">15s / player</option>
+                <option value={20} className="text-black">20s / player</option>
+                <option value={30} className="text-black">30s / player</option>
               </select>
             </label>
-            <label className="space-y-1 font-semibold">
+            <label className="space-y-1 font-semibold text-zinc-300">
               Vote Deadline
-              <select value={draftCfg.voteSec} onChange={(e) => setDraftCfg((c) => ({ ...c, voteSec: Number(e.target.value) }))} className="h-9 w-full rounded-lg border border-black/15 px-2">
-                <option value={15}>15s</option>
-                <option value={20}>20s (Default)</option>
-                <option value={30}>30s</option>
+              <select value={draftCfg.voteSec} onChange={(e) => setDraftCfg((c) => ({ ...c, voteSec: Number(e.target.value) }))} className="h-9 w-full rounded-lg border border-white/15 bg-white/10 px-2 text-white">
+                <option value={15} className="text-black">15s</option>
+                <option value={20} className="text-black">20s</option>
+                <option value={30} className="text-black">30s</option>
               </select>
             </label>
-            <label className="space-y-1 font-semibold">
-              Category
-              <select value={draftCfg.category || 'all'} onChange={(e) => setDraftCfg((c) => ({ ...c, category: e.target.value }))} className="h-9 w-full rounded-lg border border-black/15 px-2">
-                <option value="all">All Mixed (78)</option>
-                <option value="Food & Drink">Food &amp; Drink</option>
-                <option value="Travel">Travel</option>
-                <option value="Outdoors">Outdoors</option>
-                <option value="Indoors">Indoors</option>
-                <option value="Work & Study">Work &amp; Study</option>
-                <option value="Leisure">Leisure</option>
-                <option value="Event">Event</option>
-                <option value="Public Place">Public Place</option>
-              </select>
-            </label>
-            <label className="space-y-1 font-semibold">
+            <label className="space-y-1 font-semibold text-zinc-300">
               Last-Chance Guess
-              <select value={draftCfg.lastChance === false ? 'off' : 'on'} onChange={(e) => setDraftCfg((c) => ({ ...c, lastChance: e.target.value === 'on' }))} className="h-9 w-full rounded-lg border border-black/15 px-2">
-                <option value="on">On (15s Steal)</option>
-                <option value="off">Off</option>
+              <select value={draftCfg.lastChance === false ? 'off' : 'on'} onChange={(e) => setDraftCfg((c) => ({ ...c, lastChance: e.target.value === 'on' }))} className="h-9 w-full rounded-lg border border-white/15 bg-white/10 px-2 text-white">
+                <option value="on" className="text-black">On (15s Steal)</option>
+                <option value="off" className="text-black">Off</option>
               </select>
             </label>
           </div>
+          <label className="block space-y-1 font-semibold text-zinc-300">
+            Optional Custom Word <span className="font-normal text-zinc-400">(use &quot;Word A / Word B&quot; for Undercover!)</span>
+            <input
+              value={customWord}
+              onChange={(e) => setCustomWord(e.target.value)}
+              maxLength={60}
+              placeholder="e.g. Momo / Dumpling or Kathmandu Office"
+              className="h-9 w-full rounded-lg border border-white/15 bg-white/10 px-3 text-base text-white placeholder:text-zinc-500 sm:text-xs"
+            />
+          </label>
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setRulesOpen(false)} className="rounded-full px-3 py-1.5 font-semibold text-zinc-500">Cancel</button>
-            <button type="button" onClick={() => { send({ type: 'impostor_config', config: draftCfg }); setRulesOpen(false); }} className="rounded-full bg-[#18181b] px-4 py-1.5 font-bold text-white">
-              Apply &amp; New Match
+            <button type="button" onClick={() => setRulesOpen(false)} className="rounded-full px-3 py-1.5 font-semibold text-zinc-400">Cancel</button>
+            <button
+              type="button"
+              onClick={() => {
+                send({ type: 'impostor_config', config: { ...draftCfg, customWord: customWord.trim() } });
+                setCustomWord('');
+                setRulesOpen(false);
+              }}
+              className="rounded-full bg-indigo-500 px-5 py-1.5 font-black text-white hover:bg-indigo-400"
+            >
+              Apply &amp; Start Match
             </button>
           </div>
         </div>
@@ -528,10 +597,17 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
             {gs.winner === 'crew' ? '🎉 CREW WINS!' : '😈 IMPOSTOR WINS!'}
           </div>
           <div className="font-display text-3xl font-black">
-            {impNames.join(' & ')} {impNames.length > 1 ? 'were the Impostors!' : 'was the Impostor!'}
+            {impNames.length > 0 && `${impNames.join(' & ')} ${impNames.length > 1 ? 'were Impostors' : 'was the Impostor'}`}
+            {impNames.length > 0 && undercoverPlayer ? ' · ' : ''}
+            {undercoverPlayer && `${undercoverPlayer.name} was Undercover`}
           </div>
           <div className="text-sm text-white/90">
-            Secret location: <strong className="rounded-lg bg-black/25 px-2 py-0.5 text-amber-200">{gs.secretPlace}</strong>
+            Secret word: <strong className="rounded-lg bg-black/25 px-2 py-0.5 text-amber-200">{gs.secretPlace}</strong>
+            {gs.undercoverWord && (
+              <span className="ml-2">
+                · Undercover word: <strong className="rounded-lg bg-sky-500/30 px-2 py-0.5 text-sky-200">{gs.undercoverWord}</strong>
+              </span>
+            )}
             {gs.impostorFinalGuess && (
               <span className="ml-2 text-xs text-white/75">(Final guess: “{gs.impostorFinalGuess}”)</span>
             )}
@@ -564,36 +640,43 @@ export function ImpostorGame({ room, pid, impostorRole, send }) {
           onPointerLeave={stopHold}
           onPointerCancel={stopHold}
           onContextMenu={(e) => e.preventDefault()}
-          className={`w-full touch-none select-none rounded-3xl border-4 border-[#18181b] p-6 text-center text-white shadow-xl transition ${
+          className={`relative w-full overflow-hidden touch-none select-none rounded-3xl border-2 p-7 text-center text-white shadow-2xl transition ${
             !holding
-              ? 'bg-[#18181b] active:scale-[0.99]'
+              ? 'border-indigo-400/50 bg-gradient-to-br from-[#0f1117] via-[#1b1636] to-[#0f172a] active:scale-[0.99]'
               : impostorRole?.isImpostor
-                ? 'bg-gradient-to-br from-rose-600 to-red-900'
-                : 'bg-gradient-to-br from-emerald-600 to-teal-800'
+                ? 'border-rose-400 bg-gradient-to-br from-rose-600 via-red-800 to-[#18070f]'
+                : 'border-emerald-400 bg-gradient-to-br from-emerald-600 via-teal-800 to-[#06201a]'
           }`}
         >
+          {holding && (
+            <div className="absolute inset-x-0 top-0 h-1.5 bg-black/30">
+              <div className="h-full bg-amber-300 transition-[width] duration-75" style={{ width: `${holdPct}%` }} />
+            </div>
+          )}
           {!holding ? (
-            <div className="space-y-1.5 py-2">
-              <Eye size={30} className="mx-auto text-amber-300" />
-              <div className="font-display text-2xl font-bold">HOLD to Peek at Your Role</div>
-              <div className="text-[11px] font-semibold text-zinc-400">Hides instantly when you let go (max 2.5s)</div>
+            <div className="space-y-2 py-3">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-500/20 ring-2 ring-indigo-400/40">
+                <Eye size={28} className="text-indigo-200" />
+              </div>
+              <div className="font-display text-2xl font-black tracking-wide">PRESS &amp; HOLD TO PEEK</div>
+              <div className="text-[11px] font-semibold text-indigo-200/80">Secret card · Hides instantly when you release</div>
             </div>
           ) : impostorRole?.isImpostor ? (
-            <div className="space-y-1">
+            <div className="space-y-1.5 py-2">
               <div className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-widest text-amber-200">
-                <EyeOff size={13} /> Release to hide!
+                <EyeOff size={13} /> Release to lock card
               </div>
               <div className="font-display text-3xl font-black sm:text-4xl">YOU ARE THE IMPOSTOR</div>
               <div className="text-xs text-rose-100">
-                {impostorRole.hint ? <>Category: <strong>{impostorRole.hint}</strong></> : 'No hint — bluff carefully!'}
+                {impostorRole.hint ? <>Pack hint: <strong>{impostorRole.hint}</strong></> : 'No word — blend in with everyone else!'}
               </div>
             </div>
           ) : (
-            <div className="space-y-1">
+            <div className="space-y-1.5 py-2">
               <div className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-widest text-amber-200">
-                <EyeOff size={13} /> Release to hide!
+                <EyeOff size={13} /> Release to lock card
               </div>
-              <div className="text-[11px] uppercase tracking-widest text-emerald-200">Secret Location (Don&apos;t say it!)</div>
+              <div className="text-[11px] uppercase tracking-widest text-emerald-200">Your Secret Word</div>
               <div className="font-display text-3xl font-black sm:text-4xl">{impostorRole?.place || '…'}</div>
             </div>
           )}
