@@ -1,9 +1,12 @@
-import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Check, Copy, Crown, LogOut, Pencil, Send, Users } from 'lucide-react';
+import { Check, Copy, Crown, LogOut, MessageSquareHeart, Mic, Pencil, Send, Sparkles, Users } from 'lucide-react';
 import { API_WS_BASE, AVATARS, getProfile, saveProfile } from '../lib/profile.js';
 import { useIsTouchMobile } from '../lib/device.js';
 import { sfx } from '../lib/sfx.js';
+import { fireBurst, fireHearts } from '../lib/confetti.js';
+import VoiceChatBar from '../components/VoiceChatBar.jsx';
+import FloatingReactions from '../components/FloatingReactions.jsx';
 import { DrawGame, ReactionGame, RpsGame, TriviaGame, TttGame } from '../games/MultiGames.jsx';
 import {
   ArenaShooterGame,
@@ -36,7 +39,28 @@ import {
 } from '../games/CoupleGamesMore.jsx';
 import { CheckersGame } from '../games/GameCheckers.jsx';
 import { FinishSentenceGame, WhoIsMoreGame } from '../games/ViralCoupleGames.jsx';
+import { DeepTalksGame, NeverHaveIEverGame, TruthOrDareGame } from '../games/SocialConversationGames.jsx';
 const GameRoadRash = lazy(() => import('../games/GameRoadRash.jsx'));
+const LoveMatch3DGame = lazy(() => import('../games/ThreeSocialGames.jsx').then((m) => ({ default: m.LoveMatch3DGame })));
+const Dice3DGame = lazy(() => import('../games/ThreeSocialGames.jsx').then((m) => ({ default: m.Dice3DGame })));
+const Wheel3DGame = lazy(() => import('../games/ThreeSocialGames.jsx').then((m) => ({ default: m.Wheel3DGame })));
+
+const REACTIONS = [
+  { emoji: '❤️', sfx: 'heart', superBurst: true },
+  { emoji: '😘', sfx: 'kiss', superBurst: true },
+  { emoji: '😍', sfx: 'heart' },
+  { emoji: '🫂', sfx: 'hug' },
+  { emoji: '😂', sfx: 'laugh' },
+  { emoji: '🔥', sfx: 'pop', superBurst: true },
+  { emoji: '👏', sfx: 'clap' },
+  { emoji: '🎉', sfx: 'airhorn', superBurst: true },
+  { emoji: '🥺', sfx: 'pop' },
+  { emoji: '😱', sfx: 'pop' },
+  { emoji: '😭', sfx: 'pop' },
+  { emoji: 'GG', sfx: 'score' },
+];
+
+const MOOD_LIST = ['', '💕 Date night', '☕ Chai time', '🔥 Competitive', '😂 Chaotic', '🎧 Vibing', '😴 Cozy', '✨ Hype'];
 
 const ALL_ROOM_GAMES = [
   { id: 'rash', title: 'Nitro Rash 3D', img: '/games/mp-rash.svg', min: 1, max: 20, tag: '20P', cat: 'action' },
@@ -57,6 +81,12 @@ const ALL_ROOM_GAMES = [
   { id: 'stroop', title: 'Color Trap', img: '/games/mp-stroop.svg', min: 1, max: 30, tag: '30P', cat: 'action' },
   { id: 'targets', title: 'Target Blitz', img: '/games/mp-targets.svg', min: 1, max: 30, tag: '30P', cat: 'action' },
   { id: 'mduel', title: 'Memory Duel', img: '/games/mp-mduel.svg', min: 1, max: 30, tag: '30P', cat: 'party' },
+  { id: 'lovematch', title: 'Love Match 3D', img: '/games/mp-lovematch.svg', min: 2, max: 2, tag: '💗 3D', cat: 'couple' },
+  { id: 'truthdare', title: 'Truth or Dare', img: '/games/mp-truthdare.svg', min: 2, max: 30, tag: '🔥 2P+', cat: 'couple' },
+  { id: 'deeptalk', title: 'Deep Talks', img: '/games/mp-deeptalk.svg', min: 1, max: 30, tag: '🌙 Talk', cat: 'couple' },
+  { id: 'dice3d', title: '3D Date Dice', img: '/games/mp-dice3d.svg', min: 1, max: 20, tag: '🎲 3D', cat: 'couple' },
+  { id: 'wheel3d', title: '3D Spin Wheel', img: '/games/mp-wheel3d.svg', min: 1, max: 30, tag: '🎡 3D', cat: 'party' },
+  { id: 'never', title: 'Never Have I', img: '/games/mp-never.svg', min: 2, max: 30, tag: '✋ 30P', cat: 'party' },
   { id: 'whois', title: 'Who Is More?', img: '/games/mp-whois.svg', min: 2, max: 2, tag: '💕 2P', cat: 'couple' },
   { id: 'finish', title: 'Finish Sentence', img: '/games/mp-finish.svg', min: 2, max: 2, tag: '💕 2P', cat: 'couple' },
   { id: 'wavelength', title: 'Sync Wavelength', img: '/games/mp-wavelength.svg', min: 2, max: 2, tag: '💕 2P', cat: 'couple' },
@@ -96,6 +126,8 @@ export default function RoomPage() {
   const [chatText, setChatText] = useState('');
   const [copied, setCopied] = useState(false);
   const [bursts, setBursts] = useState([]);
+  const [nudge, setNudge] = useState(null);
+  const [nudgeTarget, setNudgeTarget] = useState(null);
   const [showAllGames, setShowAllGames] = useState(false);
   const [editingProfile, setEditingProfile] = useState(false);
   const [lobbyCat, setLobbyCat] = useState('all');
@@ -157,10 +189,39 @@ export default function RoomPage() {
           setSuggestion(msg);
           sfx.move();
           setTimeout(() => setSuggestion((cur) => (cur?.at === msg.at ? null : cur)), 9000);
+        } else if (msg.type === 'voice_join') {
+          window.dispatchEvent(new CustomEvent('arcade:voice_join', { detail: msg }));
+        } else if (msg.type === 'voice_leave') {
+          window.dispatchEvent(new CustomEvent('arcade:voice_leave', { detail: msg }));
+        } else if (msg.type === 'rtc_offer') {
+          window.dispatchEvent(new CustomEvent('arcade:rtc_offer', { detail: msg }));
+        } else if (msg.type === 'rtc_answer') {
+          window.dispatchEvent(new CustomEvent('arcade:rtc_answer', { detail: msg }));
+        } else if (msg.type === 'rtc_ice') {
+          window.dispatchEvent(new CustomEvent('arcade:rtc_ice', { detail: msg }));
+        } else if (msg.type === 'nudge_event') {
+          setNudge(msg);
+          if (msg.sfx && sfx[msg.sfx]) sfx[msg.sfx](); else sfx.nudge();
+          fireHearts();
+          const nid = `${Date.now()}-${Math.random()}`;
+          setBursts((prev) => [...prev.slice(-10), {
+            id: nid, emoji: msg.emoji, name: msg.from, avatar: msg.fromAvatar,
+            x: 20 + Math.random() * 60, sway: (Math.random() - 0.5) * 44,
+          }]);
+          setTimeout(() => setBursts((prev) => prev.filter((b) => b.id !== nid)), 2700);
+          setTimeout(() => setNudge((cur) => (cur?.at === msg.at ? null : cur)), 4200);
         } else if (msg.type === 'burst') {
           const id = `${Date.now()}-${Math.random()}`;
-          setBursts((prev) => [...prev.slice(-6), { id, emoji: msg.emoji, name: msg.name }]);
-          setTimeout(() => setBursts((prev) => prev.filter((b) => b.id !== id)), 1800);
+          if (msg.sfx && sfx[msg.sfx]) sfx[msg.sfx]();
+          if (msg.superBurst) {
+            if (msg.emoji === '❤️' || msg.emoji === '😘') fireHearts();
+            else fireBurst(msg.emoji);
+          }
+          setBursts((prev) => [...prev.slice(-12), {
+            id, emoji: msg.emoji, name: msg.name, avatar: msg.avatar,
+            x: 15 + Math.random() * 70, sway: (Math.random() - 0.5) * 52,
+          }]);
+          setTimeout(() => setBursts((prev) => prev.filter((b) => b.id !== id)), 2700);
         }
       } catch { /* ignore */ }
     };
@@ -175,9 +236,9 @@ export default function RoomPage() {
     };
   }, [joined, code]);
 
-  const send = (obj) => {
+  const send = useCallback((obj) => {
     if (wsRef.current?.readyState === 1) wsRef.current.send(JSON.stringify(obj));
-  };
+  }, []);
 
   const enterRoom = (e) => {
     e.preventDefault();
@@ -309,14 +370,11 @@ export default function RoomPage() {
         </form>
       )}
 
-      {/* Reaction Toast */}
-      {bursts.length > 0 && (
-        <div className="pointer-events-none fixed bottom-5 right-5 z-50 flex flex-col items-end gap-1">
-          {bursts.map((b) => (
-            <div key={b.id} className="rounded-full bg-[#18181b]/90 px-3 py-1 text-xs font-bold text-white shadow-lg">{b.emoji} {b.name}</div>
-          ))}
-        </div>
-      )}
+      {/* Floating Animated Reactions & Partner Nudge Banner */}
+      <FloatingReactions bursts={bursts} nudge={nudge} />
+
+      {/* Live Voice Talk Bar (WebRTC Mesh, Zero Server Cost) */}
+      <VoiceChatBar room={room} pid={profile.id} send={send} />
 
       <div className="grid items-start gap-5 lg:grid-cols-12">
         <div className="min-w-0 space-y-4 lg:col-span-8">
@@ -456,41 +514,151 @@ export default function RoomPage() {
           {room?.game === 'checkers' && <CheckersGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'whois' && <WhoIsMoreGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'finish' && <FinishSentenceGame room={room} pid={profile.id} send={send} />}
+          {room?.game === 'truthdare' && <TruthOrDareGame room={room} pid={profile.id} send={send} />}
+          {room?.game === 'deeptalk' && <DeepTalksGame room={room} send={send} />}
+          {room?.game === 'never' && <NeverHaveIEverGame room={room} pid={profile.id} send={send} />}
+          {room?.game === 'lovematch' && (
+            <Suspense fallback={<div className="flex h-64 items-center justify-center rounded-3xl bg-[#180c24] text-xs font-bold text-pink-300">Loading 3D Heart Engine…</div>}>
+              <LoveMatch3DGame room={room} pid={profile.id} send={send} />
+            </Suspense>
+          )}
+          {room?.game === 'dice3d' && (
+            <Suspense fallback={<div className="flex h-64 items-center justify-center rounded-3xl bg-[#0f172a] text-xs font-bold text-teal-300">Loading 3D Dice Studio…</div>}>
+              <Dice3DGame room={room} send={send} />
+            </Suspense>
+          )}
+          {room?.game === 'wheel3d' && (
+            <Suspense fallback={<div className="flex h-64 items-center justify-center rounded-3xl bg-[#130d26] text-xs font-bold text-amber-300">Loading 3D Spin Wheel…</div>}>
+              <Wheel3DGame room={room} send={send} />
+            </Suspense>
+          )}
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            {['🔥', '😂', '👏', '😱', '🍌', 'GG'].map((em) => (
-              <button key={em} type="button" onClick={() => send({ type: 'react', emoji: em })} className="rounded-full border border-black/10 bg-white px-3 py-1 text-xs font-bold hover:bg-zinc-100">{em}</button>
+          {/* Expressive Floating Emoji Reaction & Soundboard Dock */}
+          <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto rounded-2xl border border-black/10 bg-white px-2.5 py-2 shadow-sm">
+            {REACTIONS.map((r) => (
+              <button
+                key={r.emoji}
+                type="button"
+                onClick={() => send({ type: 'react', emoji: r.emoji, sfx: r.sfx, superBurst: Boolean(r.superBurst) })}
+                className="shrink-0 rounded-full border border-black/8 bg-zinc-50 px-2.5 py-1.5 text-sm font-bold transition hover:-translate-y-0.5 hover:bg-rose-50 active:scale-90"
+              >
+                {r.emoji}
+              </button>
             ))}
           </div>
         </div>
 
-        {/* Sidebar: Leaderboard + Room Chat */}
+        {/* Sidebar: Leaderboard + Mood + Nudges + Room Chat */}
         <div className="min-w-0 space-y-4 lg:col-span-4">
-          <div className="rounded-2xl border border-black/10 bg-white p-4">
-            <div className="mb-2 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-zinc-500">
+          <div className="space-y-2.5 rounded-2xl border border-black/10 bg-white p-4">
+            <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-zinc-500">
               <span className="inline-flex items-center gap-1.5"><Users size={13} /> Players ({players.length})</span>
               {isHost && <button type="button" onClick={() => send({ type: 'reset_scores' })} className="text-[10px] font-semibold text-zinc-400 hover:text-zinc-700">Reset</button>}
             </div>
-            <div className="max-h-60 divide-y divide-black/5 overflow-y-auto text-xs">
+
+            {/* Quick Vibe / Mood Picker */}
+            <div className="no-scrollbar flex flex-nowrap gap-1 overflow-x-auto pb-0.5">
+              {MOOD_LIST.filter(Boolean).map((m) => {
+                const myMood = players.find((x) => x.id === profile.id)?.mood || '';
+                const active = myMood === m;
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => { sfx.pop(); send({ type: 'set_mood', mood: active ? '' : m }); }}
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold transition ${active ? 'bg-pink-600 text-white' : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'}`}
+                  >
+                    {m}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="max-h-64 divide-y divide-black/5 overflow-y-auto text-xs">
               {players.map((p) => (
-                <div key={p.id} className={`flex items-center justify-between py-2 ${p.connected ? '' : 'opacity-45'}`}>
-                  <span className="inline-flex items-center gap-2 font-semibold">
-                    <span>{p.avatar}</span>
-                    <span className="max-w-[120px] truncate">{p.name}</span>
-                    {p.id === room?.hostId && <Crown size={12} className="text-amber-500" />}
-                  </span>
-                  <span className="font-mono-num font-bold text-[#18181b]">{p.score} pts</span>
+                <div key={p.id} className={`py-2 ${p.connected ? '' : 'opacity-45'}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex min-w-0 items-center gap-2 font-semibold">
+                      <span className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${p.speaking ? 'bg-emerald-100 ring-2 ring-emerald-500 anim-voice-pulse' : ''}`}>
+                        {p.avatar}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="flex items-center gap-1">
+                          <span className="max-w-[108px] truncate">{p.name}</span>
+                          {p.id === room?.hostId && <Crown size={11} className="shrink-0 text-amber-500" />}
+                          {p.inVoice && <Mic size={10} className={p.muted ? 'text-zinc-400' : 'text-emerald-600'} />}
+                        </span>
+                        {p.mood && <span className="block text-[10px] font-medium text-pink-600">{p.mood}</span>}
+                      </span>
+                    </span>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {p.id !== profile.id && p.connected && (
+                        <button
+                          type="button"
+                          onClick={() => setNudgeTarget((cur) => (cur === p.id ? null : p.id))}
+                          title={`Send love/nudge to ${p.name}`}
+                          className="rounded-full bg-pink-50 px-1.5 py-0.5 text-[11px] hover:bg-pink-100"
+                        >
+                          💌
+                        </button>
+                      )}
+                      <span className="font-mono-num font-bold text-[#18181b]">{p.score} pts</span>
+                    </div>
+                  </div>
+
+                  {nudgeTarget === p.id && (
+                    <div className="mt-1.5 flex items-center gap-1 rounded-xl bg-pink-50 px-2 py-1.5">
+                      {[
+                        ['kiss', '😘 Kiss'],
+                        ['hug', '🫂 Hug'],
+                        ['heart', '💖 Love'],
+                        ['highfive', '✋ High-5'],
+                        ['chai', '☕ Chai'],
+                      ].map(([kind, label]) => (
+                        <button
+                          key={kind}
+                          type="button"
+                          onClick={() => { send({ type: 'nudge', targetId: p.id, kind }); setNudgeTarget(null); }}
+                          className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-rose-700 shadow-sm hover:bg-rose-100"
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="flex h-72 flex-col rounded-2xl border border-black/10 bg-white p-4">
-            <div className="mb-2 text-xs font-bold uppercase tracking-wider text-zinc-500">Room Chat</div>
+          <div className="flex h-80 flex-col rounded-2xl border border-black/10 bg-white p-4">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-zinc-500">Room Chat</span>
+              <button
+                type="button"
+                onClick={() => { sfx.pop(); send({ type: 'icebreaker' }); }}
+                className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-bold text-amber-900 transition hover:bg-amber-200"
+              >
+                <Sparkles size={10} /> Icebreaker
+              </button>
+            </div>
             <div className="flex-1 space-y-1.5 overflow-y-auto pr-1 text-xs">
               {(room?.chat || []).map((c) => (
-                <div key={c.id} className={c.system ? 'text-center text-[11px] font-semibold text-emerald-700' : ''}>
-                  {c.system ? c.text : <><span className="font-bold">{c.avatar} {c.name}:</span> {c.text}</>}
+                <div
+                  key={c.id}
+                  className={
+                    c.icebreaker
+                      ? 'rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-950'
+                      : c.system
+                        ? 'text-center text-[11px] font-semibold text-emerald-700'
+                        : ''
+                  }
+                >
+                  {c.icebreaker
+                    ? <><MessageSquareHeart size={11} className="mr-1 inline text-pink-500" /> {c.text}</>
+                    : c.system
+                      ? c.text
+                      : <><span className="font-bold">{c.avatar} {c.name}:</span> {c.text}</>}
                 </div>
               ))}
             </div>

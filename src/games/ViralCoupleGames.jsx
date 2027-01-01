@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, Copy, Heart, MessageCircleHeart } from 'lucide-react';
 import { sfx } from '../lib/sfx.js';
+import { fireHearts } from '../lib/confetti.js';
 import CustomPromptBox from '../components/CustomPromptBox.jsx';
 
 // === 1. WHO IS MORE? (Viral TikTok / IG Couple Pointing Challenge!) ===
@@ -11,6 +12,13 @@ export function WhoIsMoreGame({ room, pid, send }) {
   const pct = gs.played > 0 ? Math.round((gs.matches / gs.played) * 100) : 0;
   const agreed = gs.phase === 'reveal' && votes.length >= 2 && votes.every(([, v]) => v === votes[0][1]);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (agreed) {
+      sfx.heart();
+      fireHearts();
+    }
+  }, [agreed, gs.idx]);
 
   const shareScore = async () => {
     const txt = `We agreed ${gs.matches}/${gs.played} (${pct}%) on "Who Is More?" 💕 Play free: https://play.dahalsandesh.com.np/?cat=duel`;

@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, Copy, Heart, RotateCcw, Sparkles, Trophy, Zap } from 'lucide-react';
 import { sfx } from '../lib/sfx.js';
+import { fireHearts } from '../lib/confetti.js';
 import CustomPromptBox from '../components/CustomPromptBox.jsx';
 
 // === 1. WOULD YOU RATHER? (Couple & Friends Mode) ===
@@ -11,6 +12,13 @@ export function WouldYouRatherGame({ room, pid, send }) {
   const votes = Object.entries(gs.votes || {});
   const pct = gs.played > 0 ? Math.round((gs.matches / gs.played) * 100) : 0;
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (gs.phase === 'reveal' && votes.length >= 2 && votes.every(([, v]) => v === votes[0][1])) {
+      sfx.heart();
+      fireHearts();
+    }
+  }, [gs.phase, gs.idx]);
 
   const shareScore = async () => {
     const txt = `We matched ${gs.matches}/${gs.played} (${pct}%) on Would You Rather! 💕 Play free: https://play.dahalsandesh.com.np/?cat=duel`;
@@ -107,16 +115,38 @@ export function KnowMeGame({ room, pid, send }) {
   const isSubject = gs.subjectId === pid;
   const subjName = room.players.find((p) => p.id === gs.subjectId)?.name || 'Partner';
   const myGuess = gs.guesses?.[pid];
+  const [copied, setCopied] = useState(false);
+  const kmPct = gs.played > 0 ? Math.round((gs.matches / gs.played) * 100) : 0;
+
+  useEffect(() => {
+    if (gs.phase === 'reveal' && Object.values(gs.guesses || {}).some((v) => v === gs.secretChoice)) {
+      sfx.heart();
+      fireHearts();
+    }
+  }, [gs.phase, gs.idx]);
+
+  const shareKm = async () => {
+    const txt = `We scored ${gs.matches}/${gs.played} (${kmPct}%) on Know Me Better! 💘 Play free: https://play.dahalsandesh.com.np/?cat=duel`;
+    try { await navigator.clipboard.writeText(txt); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* ignore */ }
+  };
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between rounded-2xl bg-gradient-to-r from-fuchsia-600 to-purple-600 px-4 py-3 text-white">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-gradient-to-r from-fuchsia-600 to-purple-600 px-4 py-3 text-white">
         <div className="inline-flex items-center gap-2 text-sm font-bold">
           <Sparkles size={16} /> Know Me Better
         </div>
-        <span className="font-mono-num rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-bold">
-          Matches: {gs.matches || 0}/{gs.played || 0}
-        </span>
+        <div className="flex items-center gap-1.5">
+          <span className="font-mono-num rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-bold">
+            Matches: {gs.matches || 0}/{gs.played || 0}
+          </span>
+          {gs.played > 0 && (
+            <button type="button" onClick={shareKm} className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[10px] font-bold text-purple-700">
+              {copied ? <Check size={10} /> : <Copy size={10} />}
+              {copied ? 'Copied' : 'Share'}
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="rounded-2xl border border-black/10 bg-white p-5 text-center shadow-sm">

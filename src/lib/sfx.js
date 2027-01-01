@@ -102,6 +102,36 @@ export const sfx = {
   over: () => {
     [330, 277, 220, 146].forEach((f, i) => setTimeout(() => tone(f, 125, 'sawtooth', 0.05), i * 85));
   },
+  // Social, Couple & Reaction Soundboard SFX
+  pop: () => tone(520, 48, 'sine', 0.06, 940),
+  heart: () => {
+    tone(587, 70, 'sine', 0.05, 784);
+    setTimeout(() => tone(880, 120, 'triangle', 0.055, 1175), 55);
+  },
+  kiss: () => {
+    tone(980, 42, 'sine', 0.05, 420);
+    setTimeout(() => tone(660, 75, 'triangle', 0.04, 1100), 48);
+  },
+  laugh: () => {
+    [480, 620, 520, 680].forEach((f, i) => setTimeout(() => tone(f, 45, 'triangle', 0.045, f * 1.15), i * 60));
+  },
+  clap: () => {
+    [220, 290, 260].forEach((f, i) => setTimeout(() => tone(f, 36, 'square', 0.035, 95), i * 75));
+  },
+  airhorn: () => {
+    tone(392, 180, 'sawtooth', 0.055);
+    setTimeout(() => tone(494, 260, 'sawtooth', 0.055), 90);
+    setTimeout(() => tone(587, 300, 'sawtooth', 0.05), 140);
+  },
+  diceTick: () => tone(340 + Math.random() * 180, 28, 'triangle', 0.045),
+  wheelTick: (pitch = 0) => tone(420 + pitch * 18, 22, 'square', 0.028),
+  hug: () => {
+    [392, 494, 587].forEach((f, i) => setTimeout(() => tone(f, 160, 'sine', 0.04), i * 75));
+  },
+  nudge: () => {
+    tone(523, 60, 'sine', 0.05);
+    setTimeout(() => tone(784, 90, 'sine', 0.05), 65);
+  },
 };
 
 export function getBest(key) {

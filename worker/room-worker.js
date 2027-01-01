@@ -216,7 +216,185 @@ const VALID_GAMES = new Set([
   'emoji', 'highlow', 'stroop', 'targets', 'mduel', 'rash',
   'wyr', 'knowme', 'dots', 'thumbwar', 'likely', 'nblitz',
   'wavelength', 'hockey', 'ttal', 'checkers', 'whois', 'finish',
+  'truthdare', 'deeptalk', 'never', 'lovematch', 'dice3d', 'wheel3d',
 ]);
+
+const TRUTH_DECK = {
+  couples: [
+    'What was the exact moment you realized you liked me?',
+    'What is a tiny thing I do that secretly makes your day?',
+    'What is one memory of us you replay in your head the most?',
+    'What song immediately reminds you of me?',
+    'What is one place you dream about waking up next to me?',
+    'Have you ever had a funny dream about us? Tell the truth!',
+    'What outfit of mine is your absolute favorite?',
+    'What is one thing you were shy to tell me at the beginning?',
+    'If we vanished for a week with zero phones, where would you take me?',
+    'What is the best compliment I ever gave you?',
+    'What made you nervous before our first hangout?',
+    'What is one habit of mine that you secretly find adorable?',
+  ],
+  party: [
+    'What is the most embarrassing text you accidentally sent?',
+    'What is the worst haircut or fashion choice you ever rocked?',
+    'What is a secret talent nobody in this room knows about?',
+    'What is the funniest lie you told to skip a class or meeting?',
+    'Who in this room would you trust to bail you out at 3 AM?',
+    'What is the weirdest food combo you genuinely enjoy?',
+    'What is the longest you have gone without replying to someone?',
+    'What is your most chaotic travel story?',
+    'What app on your phone would embarrass you most if read aloud?',
+    'What movie scene always makes you tear up?',
+    'What was your most ridiculous childhood fear?',
+    'What is the pettiest thing you have ever done?',
+  ],
+};
+
+const DARE_DECK = {
+  couples: [
+    'Give your partner a 15-second slow dramatic compliment right now!',
+    'Sing the chorus of your favorite love song on voice (or type it dramatically).',
+    'Describe your partner using only 3 emojis in chat — then explain why!',
+    'Send a sweet 1-line voice note or say "I appreciate you because…" live!',
+    'Rename your profile emoji to the one that reminds you of your partner for 2 rounds.',
+    'Do your best impression of how your partner wakes up in the morning.',
+    'Plan our next mini-date right now using only 3 words.',
+    'Say 3 things you love about your partner in under 10 seconds!',
+    'Send a 😘 Kiss nudge + pick our next game!',
+    'Tell the funniest joke you know — no laughing allowed until they laugh!',
+  ],
+  party: [
+    'Talk like a sports commentator for the entire next round!',
+    'Type your next 3 chat messages with your eyes closed!',
+    'Do your best dramatic movie trailer voice on live voice chat!',
+    'Change your avatar to a random animal and keep it for 2 rounds.',
+    'Give a heartfelt Oscar acceptance speech thanking the room host.',
+    'Name 5 capitals in 10 seconds — go!',
+    'Make up a ridiculous fake excuse for being late to work right now.',
+    'Send a 🔥 hype compliment to the player right below you on the leaderboard.',
+    'Act out your favorite emoji on voice or describe it without using nouns!',
+    'Pitch a terrible startup idea in one sentence.',
+  ],
+};
+
+const DEEP_TALKS = {
+  warmup: [
+    'What small joy happened to you this week that you did not share?',
+    'If tomorrow had zero responsibilities, how would you spend every hour?',
+    'What kind of weather matches your current mood?',
+    'What is a simple comfort ritual you never want to give up?',
+    'Which chapter of your life has felt the most fun so far?',
+    'What is one thing that always instantly calms you down?',
+    'What skill have you always wished you could learn overnight?',
+    'What meal tastes like home to you?',
+  ],
+  romantic: [
+    'When do you feel most loved and understood by me?',
+    'What little everyday moment with me feels unexpectedly magical?',
+    'How do you imagine an ordinary Sunday morning for us five years from now?',
+    'What is one way we can make each other feel even safer and closer?',
+    'What adventure should be at the very top of our couple bucket list?',
+    'What is something I do that makes you feel truly seen?',
+    'If you could freeze one moment between us forever, which one?',
+    'What kind of love story do you think we are writing together?',
+  ],
+  deep: [
+    'What belief about life has changed the most for you in the last 3 years?',
+    'What is a fear you rarely talk about out loud?',
+    'What makes a friendship or relationship feel truly irreplaceable to you?',
+    'What is a piece of advice you would give your 18-year-old self?',
+    'When do you feel proudest of the person you are becoming?',
+    'What is something people often misunderstand about you?',
+    'What do you want people to feel when they leave a room with you?',
+    'What dream feels both exciting and terrifying at the same time?',
+  ],
+  funny: [
+    'If we had a reality TV show together, what would it be called?',
+    'Which movie character would survive the longest in our friend group?',
+    'What is the most unnecessarily dramatic opinion you hold firmly?',
+    'If you had to eat one Nepali dish forever, what breaks you first?',
+    'What useless trivia fact lives rent-free in your brain?',
+    'Which fictional world would you immediately get kicked out of?',
+    'What is the funniest misunderstanding you have ever been part of?',
+    'If our lives had a laugh track, when would it play the loudest?',
+  ],
+};
+
+const NEVER_DECK = {
+  couples: [
+    'Never have I ever stalked my partner’s old photos before we started talking.',
+    'Never have I ever smiled at my phone in public because of a text from them.',
+    'Never have I ever re-read our old chats late at night.',
+    'Never have I ever pretended to like a movie just to spend time together.',
+    'Never have I ever stolen my partner’s hoodie or blanket.',
+    'Never have I ever practiced what to say before calling them.',
+    'Never have I ever gotten jealous over a silly dream.',
+    'Never have I ever saved a silly screenshot of them just because it was cute.',
+    'Never have I ever fallen asleep mid-call.',
+    'Never have I ever planned a surprise and barely kept it secret.',
+    'Never have I ever said "I am not hungry" and then eaten half their food.',
+    'Never have I ever missed someone literally 5 minutes after saying goodbye.',
+  ],
+  party: [
+    'Never have I ever sent a message to the wrong group chat.',
+    'Never have I ever pretended my Wi-Fi cut out to leave a meeting.',
+    'Never have I ever laughed so hard I cried in public.',
+    'Never have I ever ordered food just because I was too lazy to walk to the kitchen.',
+    'Never have I ever stayed up until 4 AM doom-scrolling.',
+    'Never have I ever forgotten someone’s name right after they told me.',
+    'Never have I ever waved back at someone who was waving behind me.',
+    'Never have I ever blamed lag for losing a game.',
+    'Never have I ever pulled an all-nighter and regretted it immediately.',
+    'Never have I ever broken production or pushed directly to main.',
+    'Never have I ever eaten street momo two days in a row.',
+    'Never have I ever sung full volume thinking nobody could hear me.',
+  ],
+};
+
+const LOVEMATCH_DECK = [
+  { q: 'Morning Vibe', a: 'Early Sunrise 🌅', b: 'Late Night Owls 🌙' },
+  { q: 'Dream Escape', a: 'Snowy Mountains 🏔️', b: 'Sunny Beach 🏖️' },
+  { q: '4 PM Drink', a: 'Hot Milk Chai ☕', b: 'Iced Coffee 🧋' },
+  { q: 'Communication', a: 'Long Voice Calls 📞', b: 'Cute Text Essays 💬' },
+  { q: 'Pet Pick', a: 'Playful Dog 🐶', b: 'Cozy Cat 🐱' },
+  { q: 'Date Night', a: 'Cook & Movie In 🎬', b: 'Street Food Out 🥟' },
+  { q: 'Love Style', a: 'Big Hugs & Cuddles 🫂', b: 'Sweet Letters & Gifts 💌' },
+  { q: 'Trip Planning', a: 'Detailed Itinerary 🗺️', b: 'Wing It Wildly 🎲' },
+  { q: 'Movie Pick', a: 'Rom-Com / Laughs 😂', b: 'Thriller / Mystery 🕵️' },
+  { q: 'Food Heat', a: 'Extra Spicy 🌶️', b: 'Mild & Savory 🧀' },
+  { q: 'Music Mood', a: 'Slow Acoustic 🎸', b: 'Loud Sing-Along 🎤' },
+  { q: 'Weekend Goal', a: 'Out & Exploring 🚀', b: 'Blanket & Nap 😴' },
+];
+
+const DATE_DICE = {
+  activity: ['Sunset Walk', 'Movie Marathon', 'Cook Together', 'Board Game Night', 'Stargazing', 'Photo Walk'],
+  food: ['Hot Momo', 'Wood-Fire Pizza', 'Ramen Bowls', 'Rooftop Chai', 'Ice Cream Run', 'Tacos & Salsa'],
+  vibe: ['Cozy Blanket', 'Dressed Fancy', 'No-Phone Rule', 'Playlist Battle', 'Spontaneous', 'Extra Sweet'],
+};
+
+const WHEEL_PRESETS = {
+  players: { label: "Who's Next?", items: [] },
+  sweet: { label: 'Sweet Acts', items: ['Give a Hug 🫂', 'Sweet Compliment 💕', 'Hold Hands 🤝', 'Cute Selfie 📸', 'Forehead Kiss 😘', 'Pick Next Song 🎵'] },
+  date: { label: 'Date Night', items: ['Chai & Walk ☕', 'Momo Hunt 🥟', 'Movie Night 🎬', 'Cook Together 🍝', 'Rooftop Talks 🌙', 'Drive & Music 🚗'] },
+  dare: { label: 'Party Dare', items: ['Sing 1 Line 🎤', 'Tell a Secret 🤫', 'Funny Voice 😂', 'Compliment Host 👑', '3-Emoji Story ✨', 'Do 5 Squats 💪'] },
+};
+
+const ICEBREAKERS = [
+  'If we teleported anywhere for dinner tonight, where are we going?',
+  'What is one tiny win you had this week?',
+  'Hot take time: what popular food is secretly overrated?',
+  'What song is stuck in your head right now?',
+  'If you had a warning label, what would it say?',
+  'Best memory from the last 6 months in one sentence?',
+  'Would you rather pause time or rewind 10 minutes?',
+  'What is one thing that always makes you smile instantly?',
+  'Describe your weekend plans using only 3 emojis!',
+  'Who in this room would survive longest in a zombie movie?',
+  'What is your ultimate comfort show when you want to turn your brain off?',
+  'Give the person you appreciate most here a quick shoutout!',
+];
+
+const MOODS = new Set(['', '💕 Date night', '☕ Chai time', '🔥 Competitive', '😂 Chaotic', '🎧 Vibing', '😴 Cozy', '✨ Hype']);
 
 const WHOIS_PROMPTS = [
   'Who fell in love first?',
@@ -495,6 +673,10 @@ export class GameRoom {
   publicState() {
     const players = [...this.players.values()].map((p) => ({
       id: p.id, name: p.name, avatar: p.avatar, score: p.score, wins: p.wins, connected: p.connected,
+      mood: p.mood || '',
+      inVoice: Boolean(p.inVoice),
+      muted: Boolean(p.muted),
+      speaking: Boolean(p.speaking),
     }));
     const gs = { ...this.gameState };
     if (this.game === 'draw' && gs.word) {
@@ -806,6 +988,88 @@ export class GameRoom {
       return;
     }
 
+    if (game === 'truthdare') {
+      const deckT = shuffle(TRUTH_DECK.couples);
+      const deckD = shuffle(DARE_DECK.couples);
+      this.gameState = {
+        mode: 'couples', phase: 'pick', turnId: online[0]?.id || this.hostId,
+        choice: null, prompt: '', doneCount: 0, chickenCount: 0,
+        truthIdx: 0, dareIdx: 0, deckT, deckD, customQueue: [],
+        lastAction: '',
+      };
+      this.addSystemMsg('🎲 Truth or Dare started! Spin or pick a card!');
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'deeptalk') {
+      const deck = shuffle(DEEP_TALKS.romantic);
+      this.gameState = {
+        category: 'romantic', idx: 0, deck, prompt: deck[0], total: deck.length,
+        turnId: online[0]?.id || this.hostId, flipped: false,
+      };
+      this.addSystemMsg('🌙 Deep Talks started! Open your hearts.');
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'never') {
+      const deck = shuffle(NEVER_DECK.couples);
+      const lives = {};
+      online.forEach((p) => { lives[p.id] = 5; });
+      this.gameState = {
+        mode: 'couples', idx: 0, deck, prompt: deck[0], total: deck.length,
+        phase: 'voting', votes: {}, lives,
+      };
+      this.addSystemMsg('✋ Never Have I Ever started! 5 fingers up!');
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'lovematch') {
+      const deck = shuffle(LOVEMATCH_DECK).slice(0, 10);
+      this.gameState = {
+        idx: 0, deck, total: deck.length, phase: 'playing',
+        answers: {}, history: [], matches: 0, round: 1,
+      };
+      this.addSystemMsg('💗 Love Match 3D started! Answer 10 quick picks!');
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'dice3d') {
+      this.gameState = {
+        mode: 'date', // 'date' | 'duel'
+        rollSeq: 0,
+        dice: [1, 4, 2],
+        dateResult: null,
+        duelRolls: {},
+        roundWinner: '',
+        rollerName: '',
+      };
+      this.addSystemMsg('🎲 3D Date & Duel Dice ready! Roll the dice!');
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'wheel3d') {
+      const items = online.length >= 2
+        ? online.map((p) => `${p.avatar} ${p.name}`)
+        : ['Partner 1', 'Partner 2', 'Truth', 'Dare', 'Hug', 'Chai'];
+      this.gameState = {
+        mode: 'players',
+        items,
+        spinSeq: 0,
+        angle: 0,
+        targetIdx: 0,
+        winnerText: '',
+        spinnerName: '',
+      };
+      this.addSystemMsg('🎡 3D Spin Wheel ready! Spin for fate!');
+      this.broadcastState();
+      return;
+    }
+
     if (game === 'nblitz') {
       const grid = shuffle(Array.from({ length: 16 }, (_, i) => i + 1));
       this.gameState = {
@@ -933,8 +1197,89 @@ export class GameRoom {
     }
 
     if (msg.type === 'react') {
-      const emoji = String(msg.emoji || '').slice(0, 4);
-      if (emoji) this.broadcast({ type: 'burst', name: p.name, emoji });
+      const emoji = String(msg.emoji || '').slice(0, 6);
+      const sfxKey = String(msg.sfx || '').slice(0, 16);
+      if (emoji) this.broadcast({ type: 'burst', name: p.name, avatar: p.avatar, emoji, sfx: sfxKey, superBurst: Boolean(msg.superBurst) });
+      return;
+    }
+
+    if (msg.type === 'set_mood') {
+      const mood = String(msg.mood || '').slice(0, 24);
+      if (MOODS.has(mood)) {
+        p.mood = mood;
+        this.broadcastState();
+      }
+      return;
+    }
+
+    if (msg.type === 'nudge') {
+      const target = this.players.get(msg.targetId);
+      const kindMap = {
+        kiss: { emoji: '😘', verb: 'sent a kiss to', sfx: 'kiss' },
+        hug: { emoji: '🫂', verb: 'sent a warm hug to', sfx: 'hug' },
+        highfive: { emoji: '✋', verb: 'high-fived', sfx: 'clap' },
+        chai: { emoji: '☕', verb: 'poured chai for', sfx: 'pop' },
+        heart: { emoji: '💖', verb: 'sent love to', sfx: 'heart' },
+      };
+      const meta = kindMap[msg.kind] || kindMap.heart;
+      if (target) {
+        this.broadcast({
+          type: 'nudge_event',
+          from: p.name,
+          fromAvatar: p.avatar,
+          to: target.name,
+          toId: target.id,
+          emoji: meta.emoji,
+          text: `${p.avatar} ${p.name} ${meta.verb} ${target.name} ${meta.emoji}`,
+          sfx: meta.sfx,
+          at: Date.now(),
+        });
+        this.addSystemMsg(`${meta.emoji} ${p.name} ${meta.verb} ${target.name}!`);
+        this.broadcastState();
+      }
+      return;
+    }
+
+    if (msg.type === 'icebreaker') {
+      const prompt = randFrom(ICEBREAKERS);
+      this.chat.push({
+        id: `${Date.now()}-${Math.random()}`,
+        playerId: pid,
+        name: 'Icebreaker',
+        avatar: '💬',
+        text: prompt,
+        icebreaker: true,
+        at: Date.now(),
+      });
+      if (this.chat.length > 40) this.chat.shift();
+      this.broadcastState();
+      return;
+    }
+
+    // --- LIVE VOICE CHAT (WebRTC Mesh Signaling over Existing WebSocket) ---
+    if (msg.type === 'voice_state') {
+      p.inVoice = Boolean(msg.inVoice);
+      p.muted = Boolean(msg.muted);
+      p.speaking = Boolean(msg.inVoice && !msg.muted && msg.speaking);
+      if (msg.justJoined) {
+        this.addSystemMsg(`🎙️ ${p.avatar} ${p.name} joined live voice!`);
+        this.broadcast({ type: 'voice_join', pid, name: p.name, avatar: p.avatar });
+      }
+      if (msg.justLeft) {
+        this.broadcast({ type: 'voice_leave', pid });
+      }
+      this.broadcastState();
+      return;
+    }
+
+    if (msg.type === 'rtc_offer' || msg.type === 'rtc_answer' || msg.type === 'rtc_ice') {
+      const targetId = String(msg.targetId || '');
+      if (!targetId) return;
+      for (const [tws, tpid] of this.sessions.entries()) {
+        if (tpid === targetId) {
+          this.send(tws, { ...msg, fromId: pid });
+        }
+      }
       return;
     }
 
@@ -950,7 +1295,7 @@ export class GameRoom {
       return;
     }
 
-    if (msg.type === 'custom_prompt' && ['wyr', 'whois', 'finish', 'likely'].includes(this.game)) {
+    if (msg.type === 'custom_prompt' && ['wyr', 'whois', 'finish', 'likely', 'truthdare', 'deeptalk', 'never'].includes(this.game)) {
       const gs = this.gameState;
       const playNow = Boolean(msg.playNow);
       if (this.game === 'wyr') {
@@ -962,8 +1307,19 @@ export class GameRoom {
         gs.deck.splice(insertAt, 0, [a, b]);
         gs.total = gs.deck.length;
         if (playNow) { gs.idx = insertAt; gs.pair = [a, b]; gs.votes = {}; gs.phase = 'voting'; }
+      } else if (this.game === 'truthdare') {
+        const text = String(msg.text || '').trim().slice(0, 110);
+        if (!text) return;
+        if (playNow) {
+          gs.choice = gs.choice || 'truth';
+          gs.prompt = text;
+          gs.phase = 'card';
+        } else {
+          if (!Array.isArray(gs.customQueue)) gs.customQueue = [];
+          gs.customQueue.push(text);
+        }
       } else {
-        const text = String(msg.text || '').trim().slice(0, 95);
+        const text = String(msg.text || '').trim().slice(0, 110);
         if (!text) return;
         if (!Array.isArray(gs.deck)) gs.deck = [];
         const insertAt = Math.min(gs.deck.length, (gs.idx || 0) + 1);
@@ -974,6 +1330,8 @@ export class GameRoom {
           gs.prompt = text;
           if (this.game === 'whois') { gs.votes = {}; gs.phase = 'voting'; }
           if (this.game === 'likely') { gs.votes = {}; gs.phase = 'voting'; }
+          if (this.game === 'never') { gs.votes = {}; gs.phase = 'voting'; }
+          if (this.game === 'deeptalk') { gs.flipped = true; }
           if (this.game === 'finish') { gs.answers = {}; gs.phase = 'writing'; gs.round = (gs.round || 1) + 1; }
         }
       }
@@ -1463,6 +1821,265 @@ export class GameRoom {
         const curI = online.findIndex((x) => x.id === gs.authorId);
         const nextAuthor = online[(curI + 1) % Math.max(1, online.length)]?.id || this.hostId;
         this.gameState = { phase: 'writing', authorId: nextAuthor, statements: [], lieIdx: -1, votes: {}, round: (gs.round || 1) + 1 };
+        this.broadcastState();
+      } else if (msg.type === 'ttal_reveal' && gs.phase === 'voting') {
+        gs.phase = 'reveal';
+        for (const [vid, v] of Object.entries(gs.votes)) {
+          if (v === gs.lieIdx) { const pl = this.players.get(vid); if (pl) pl.score += 40; }
+        }
+        this.broadcastState();
+      }
+      return;
+    }
+
+    // --- TRUTH OR DARE (Couples & Party!) ---
+    if (this.game === 'truthdare') {
+      const gs = this.gameState;
+      const online = this.connectedPlayers();
+      if (msg.type === 'td_mode' && (msg.mode === 'couples' || msg.mode === 'party')) {
+        this.gameState = {
+          ...gs, mode: msg.mode, phase: 'pick', choice: null, prompt: '',
+          deckT: shuffle(TRUTH_DECK[msg.mode]), deckD: shuffle(DARE_DECK[msg.mode]),
+          truthIdx: 0, dareIdx: 0,
+        };
+        this.broadcastState();
+      } else if (msg.type === 'td_pick' && (msg.choice === 'truth' || msg.choice === 'dare')) {
+        gs.choice = msg.choice;
+        if (Array.isArray(gs.customQueue) && gs.customQueue.length > 0) {
+          gs.prompt = gs.customQueue.shift();
+        } else if (msg.choice === 'truth') {
+          const deck = gs.deckT || shuffle(TRUTH_DECK[gs.mode || 'couples']);
+          gs.prompt = deck[gs.truthIdx % deck.length];
+          gs.truthIdx = (gs.truthIdx || 0) + 1;
+        } else {
+          const deck = gs.deckD || shuffle(DARE_DECK[gs.mode || 'couples']);
+          gs.prompt = deck[gs.dareIdx % deck.length];
+          gs.dareIdx = (gs.dareIdx || 0) + 1;
+        }
+        gs.phase = 'card';
+        this.broadcastState();
+      } else if (msg.type === 'td_spin') {
+        const picked = online.length ? randFrom(online) : p;
+        gs.turnId = picked.id;
+        gs.phase = 'pick'; gs.choice = null; gs.prompt = '';
+        gs.lastAction = `🍾 Bottle landed on ${picked.avatar} ${picked.name}!`;
+        this.addSystemMsg(gs.lastAction);
+        this.broadcastState();
+      } else if (msg.type === 'td_complete') {
+        const target = this.players.get(gs.turnId) || p;
+        if (msg.done) {
+          target.score += gs.choice === 'dare' ? 40 : 25;
+          gs.doneCount = (gs.doneCount || 0) + 1;
+          gs.lastAction = `✅ ${target.name} completed the ${gs.choice}!`;
+        } else {
+          gs.chickenCount = (gs.chickenCount || 0) + 1;
+          gs.lastAction = `🐔 ${target.name} chickened out!`;
+        }
+        const curI = online.findIndex((x) => x.id === gs.turnId);
+        gs.turnId = online[(curI + 1) % Math.max(1, online.length)]?.id || this.hostId;
+        gs.phase = 'pick'; gs.choice = null; gs.prompt = '';
+        this.broadcastState();
+      }
+      return;
+    }
+
+    // --- DEEP TALKS (Late-Night Conversation Deck!) ---
+    if (this.game === 'deeptalk') {
+      const gs = this.gameState;
+      const online = this.connectedPlayers();
+      if (msg.type === 'dt_cat' && DEEP_TALKS[msg.category]) {
+        const deck = shuffle(DEEP_TALKS[msg.category]);
+        this.gameState = {
+          ...gs, category: msg.category, deck, idx: 0, prompt: deck[0], total: deck.length, flipped: false,
+        };
+        this.broadcastState();
+      } else if (msg.type === 'dt_flip') {
+        gs.flipped = !gs.flipped;
+        this.broadcastState();
+      } else if (msg.type === 'dt_next') {
+        const deck = gs.deck || shuffle(DEEP_TALKS[gs.category || 'romantic']);
+        const nextIdx = (gs.idx + 1) % deck.length;
+        const curI = online.findIndex((x) => x.id === gs.turnId);
+        gs.idx = nextIdx; gs.prompt = deck[nextIdx]; gs.flipped = false;
+        gs.turnId = online[(curI + 1) % Math.max(1, online.length)]?.id || this.hostId;
+        this.broadcastState();
+      } else if (msg.type === 'dt_pin') {
+        this.chat.push({
+          id: `${Date.now()}-${Math.random()}`,
+          playerId: pid,
+          name: 'Deep Talk',
+          avatar: '🌙',
+          text: gs.prompt,
+          icebreaker: true,
+          at: Date.now(),
+        });
+        if (this.chat.length > 40) this.chat.shift();
+        this.broadcastState();
+      }
+      return;
+    }
+
+    // --- NEVER HAVE I EVER (Party & Couples!) ---
+    if (this.game === 'never') {
+      const gs = this.gameState;
+      const online = this.connectedPlayers();
+      if (msg.type === 'never_mode' && NEVER_DECK[msg.mode]) {
+        const deck = shuffle(NEVER_DECK[msg.mode]);
+        const lives = {};
+        online.forEach((pl) => { lives[pl.id] = 5; });
+        this.gameState = { mode: msg.mode, idx: 0, deck, prompt: deck[0], total: deck.length, phase: 'voting', votes: {}, lives };
+        this.broadcastState();
+      } else if (msg.type === 'never_vote' && gs.phase === 'voting' && (msg.val === 'have' || msg.val === 'never')) {
+        gs.votes[pid] = msg.val;
+        if (Object.keys(gs.votes).length >= Math.max(2, online.length)) {
+          gs.phase = 'reveal';
+          for (const [vid, val] of Object.entries(gs.votes)) {
+            if (val === 'have') {
+              gs.lives[vid] = Math.max(0, (gs.lives[vid] ?? 5) - 1);
+              const pl = this.players.get(vid); if (pl) pl.score += 10;
+            }
+          }
+        }
+        this.broadcastState();
+      } else if (msg.type === 'never_reveal' && gs.phase === 'voting') {
+        gs.phase = 'reveal';
+        for (const [vid, val] of Object.entries(gs.votes)) {
+          if (val === 'have') gs.lives[vid] = Math.max(0, (gs.lives[vid] ?? 5) - 1);
+        }
+        this.broadcastState();
+      } else if (msg.type === 'never_next') {
+        const deck = gs.deck || shuffle(NEVER_DECK[gs.mode || 'couples']);
+        const nextIdx = (gs.idx + 1) % deck.length;
+        gs.idx = nextIdx; gs.prompt = deck[nextIdx]; gs.votes = {}; gs.phase = 'voting';
+        this.broadcastState();
+      } else if (msg.type === 'never_reset_lives') {
+        const lives = {};
+        online.forEach((pl) => { lives[pl.id] = 5; });
+        gs.lives = lives;
+        this.broadcastState();
+      }
+      return;
+    }
+
+    // --- LOVE MATCH 3D (Rapid Compatibility Test!) ---
+    if (this.game === 'lovematch') {
+      const gs = this.gameState;
+      const online = this.connectedPlayers();
+      if (msg.type === 'lm_pick' && gs.phase === 'playing' && (msg.choice === 0 || msg.choice === 1)) {
+        gs.answers[pid] = msg.choice;
+        const needed = Math.max(2, online.length);
+        if (Object.keys(gs.answers).length >= needed) {
+          const curQ = gs.deck[gs.idx];
+          const vals = Object.values(gs.answers);
+          const matched = vals.length >= 2 && vals.every((v) => v === vals[0]);
+          if (matched) {
+            gs.matches += 1;
+            for (const id of Object.keys(gs.answers)) { const pl = this.players.get(id); if (pl) pl.score += 25; }
+          }
+          gs.history.push({ q: curQ.q, a: curQ.a, b: curQ.b, answers: { ...gs.answers }, matched });
+          gs.answers = {};
+          if (gs.idx + 1 >= gs.deck.length) {
+            gs.phase = 'done';
+            const pct = Math.round((gs.matches / gs.deck.length) * 100);
+            this.addSystemMsg(`💗 Love Match Complete: ${pct}% Compatible!`);
+          } else {
+            gs.idx += 1;
+          }
+        }
+        this.broadcastState();
+      } else if (msg.type === 'lm_skip' && gs.phase === 'playing') {
+        if (gs.idx + 1 >= gs.deck.length) gs.phase = 'done';
+        else { gs.idx += 1; gs.answers = {}; }
+        this.broadcastState();
+      } else if (msg.type === 'lm_restart') {
+        this.startGame('lovematch');
+      }
+      return;
+    }
+
+    // --- 3D DICE & DATE NIGHT GENERATOR ---
+    if (this.game === 'dice3d') {
+      const gs = this.gameState;
+      if (msg.type === 'dice_mode' && (msg.mode === 'date' || msg.mode === 'duel')) {
+        gs.mode = msg.mode;
+        gs.duelRolls = {};
+        gs.roundWinner = '';
+        gs.dateResult = null;
+        this.broadcastState();
+      } else if (msg.type === 'dice_roll') {
+        if (gs.mode === 'date') {
+          const d = [
+            1 + Math.floor(Math.random() * 6),
+            1 + Math.floor(Math.random() * 6),
+            1 + Math.floor(Math.random() * 6),
+          ];
+          gs.dice = d;
+          gs.rollSeq = (gs.rollSeq || 0) + 1;
+          gs.rollerName = p.name;
+          gs.dateResult = {
+            activity: DATE_DICE.activity[d[0] - 1],
+            food: DATE_DICE.food[d[1] - 1],
+            vibe: DATE_DICE.vibe[d[2] - 1],
+          };
+          this.addSystemMsg(`🎲 ${p.name} rolled: ${gs.dateResult.activity} + ${gs.dateResult.food} (${gs.dateResult.vibe})`);
+          this.broadcastState();
+        } else {
+          const d1 = 1 + Math.floor(Math.random() * 6);
+          const d2 = 1 + Math.floor(Math.random() * 6);
+          gs.dice = [d1, d2];
+          gs.rollSeq = (gs.rollSeq || 0) + 1;
+          gs.rollerName = p.name;
+          gs.duelRolls[pid] = { d1, d2, total: d1 + d2, name: p.name, avatar: p.avatar };
+          const entries = Object.entries(gs.duelRolls);
+          if (entries.length >= Math.max(2, this.connectedPlayers().length)) {
+            const top = entries.sort((a, b) => b[1].total - a[1].total)[0];
+            if (top) {
+              const wp = this.players.get(top[0]);
+              if (wp) { wp.score += 45; wp.wins += 1; }
+              gs.roundWinner = `${top[1].avatar} ${top[1].name} (${top[1].total})`;
+              this.addSystemMsg(`🎲 ${gs.roundWinner} won Dice Duel!`);
+            }
+          }
+          this.broadcastState();
+        }
+      } else if (msg.type === 'dice_reset') {
+        gs.duelRolls = {};
+        gs.roundWinner = '';
+        this.broadcastState();
+      }
+      return;
+    }
+
+    // --- 3D SPIN WHEEL ---
+    if (this.game === 'wheel3d') {
+      const gs = this.gameState;
+      const online = this.connectedPlayers();
+      if (msg.type === 'wheel_mode' && WHEEL_PRESETS[msg.mode]) {
+        gs.mode = msg.mode;
+        if (msg.mode === 'players') {
+          gs.items = online.length >= 2
+            ? online.map((pl) => `${pl.avatar} ${pl.name}`)
+            : ['Partner 1', 'Partner 2', 'Truth', 'Dare', 'Hug', 'Chai'];
+        } else {
+          gs.items = [...WHEEL_PRESETS[msg.mode].items];
+        }
+        gs.winnerText = '';
+        this.broadcastState();
+      } else if (msg.type === 'wheel_spin') {
+        if (gs.mode === 'players' && online.length >= 2) {
+          gs.items = online.map((pl) => `${pl.avatar} ${pl.name}`);
+        }
+        const n = Math.max(2, (gs.items || []).length);
+        const targetIdx = Math.floor(Math.random() * n);
+        const extraTurns = (5 + Math.floor(Math.random() * 3)) * Math.PI * 2;
+        const slice = (Math.PI * 2) / n;
+        // Deterministic landing angle synchronized to every player in the room
+        gs.angle = (gs.angle || 0) + extraTurns + (Math.PI * 2 - ((targetIdx + 0.5) * slice)) - ((gs.angle || 0) % (Math.PI * 2));
+        gs.targetIdx = targetIdx;
+        gs.spinSeq = (gs.spinSeq || 0) + 1;
+        gs.winnerText = gs.items[targetIdx] || '';
+        gs.spinnerName = p.name;
+        this.addSystemMsg(`🎡 ${p.name} spun the wheel → ${gs.winnerText}`);
         this.broadcastState();
       }
       return;
@@ -2065,10 +2682,15 @@ export class GameRoom {
     const onLeave = () => {
       this.sessions.delete(server);
       if (![...this.sessions.values()].includes(pid) && this.players.has(pid)) {
-        this.players.get(pid).connected = false;
+        const leftPlayer = this.players.get(pid);
+        leftPlayer.connected = false;
+        const wasInVoice = leftPlayer.inVoice;
+        leftPlayer.inVoice = false;
+        leftPlayer.speaking = false;
+        if (wasInVoice) this.broadcast({ type: 'voice_leave', pid });
         const remaining = this.connectedPlayers();
         if (this.hostId === pid) this.hostId = remaining[0]?.id || null;
-        // Reassign clue giver / drawer automatically so rooms never stall on disconnect
+        // Reassign active turn/seat owners automatically so rooms never stall on disconnect
         if (this.game === 'emoji' && this.gameState.giverId === pid && this.gameState.phase === 'guessing' && remaining.length) {
           this.gameState.giverId = remaining[0].id;
           this.addSystemMsg(`${remaining[0].name} took over Emoji clues!`);
@@ -2088,6 +2710,21 @@ export class GameRoom {
         if (this.game === 'ttal' && this.gameState.authorId === pid && this.gameState.phase === 'writing' && remaining.length) {
           this.gameState.authorId = remaining[0].id;
           this.addSystemMsg(`${remaining[0].name} took over Two Truths & a Lie!`);
+        }
+        if (this.game === 'truthdare' && this.gameState.turnId === pid && remaining.length) {
+          this.gameState.turnId = remaining[0].id;
+          this.addSystemMsg(`${remaining[0].name} took over Truth or Dare!`);
+        }
+        if (['hockey', 'checkers', 'dots', 'thumbwar'].includes(this.game) && remaining.length) {
+          if (this.gameState.p1 === pid) {
+            this.gameState.p1 = remaining[0].id;
+            if (this.gameState.p2 === remaining[0].id) this.gameState.p2 = remaining[1]?.id || null;
+            if (this.game === 'dots' && this.gameState.turn === pid) this.gameState.turn = this.gameState.p1;
+            this.addSystemMsg(`${remaining[0].name} took over Player 1!`);
+          } else if (this.gameState.p2 === pid) {
+            this.gameState.p2 = remaining.find((r) => r.id !== this.gameState.p1)?.id || null;
+            if (this.game === 'dots' && this.gameState.turn === pid) this.gameState.turn = this.gameState.p1;
+          }
         }
         this.broadcastState();
       }

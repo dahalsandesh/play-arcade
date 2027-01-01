@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Radio, RotateCcw, Trophy } from 'lucide-react';
+import { Radio, RotateCcw, Sparkles, Trophy } from 'lucide-react';
 import { sfx } from '../lib/sfx.js';
+import { fireConfetti } from '../lib/confetti.js';
 
 // === 1. SYNC WAVELENGTH (Viral Couple & Bestie Spectrum Game!) ===
 export function WavelengthGame({ room, pid, send }) {
@@ -14,6 +15,13 @@ export function WavelengthGame({ room, pid, send }) {
     setClue('');
     setGuess(50);
   }, [gs.round]);
+
+  useEffect(() => {
+    if (gs.phase === 'reveal' && gs.lastScore === 100) {
+      sfx.win();
+      fireConfetti({ particleCount: 75 });
+    }
+  }, [gs.phase, gs.lastScore]);
 
   const sendClue = (e) => {
     e.preventDefault();
@@ -327,6 +335,12 @@ export function AirHockeyGame({ room, pid, send }) {
 }
 
 // === 3. TWO TRUTHS & A LIE (Couples & Party Icebreaker!) ===
+const TTAL_IDEAS = [
+  ['I have never broken a bone', 'I can cook momo from scratch', 'I once met a celebrity'],
+  ['I secretly talk to stray dogs', 'I hate waking up before 8 AM', 'I have traveled outside Nepal'],
+  ['I still remember my first crush', 'I love pineapple on pizza', 'I can swim across a lake'],
+];
+
 export function TwoTruthsGame({ room, pid, send }) {
   const gs = room.gameState || {};
   const isAuthor = gs.authorId === pid;
@@ -334,6 +348,11 @@ export function TwoTruthsGame({ room, pid, send }) {
   const [lines, setLines] = useState(['', '', '']);
   const [lieIdx, setLieIdx] = useState(2);
   const myVote = gs.votes?.[pid];
+
+  const fillIdea = () => {
+    sfx.pop();
+    setLines([...TTAL_IDEAS[Math.floor(Math.random() * TTAL_IDEAS.length)]]);
+  };
 
   const submit = (e) => {
     e.preventDefault();
@@ -376,9 +395,14 @@ export function TwoTruthsGame({ room, pid, send }) {
               />
             </div>
           ))}
-          <button type="submit" disabled={lines.some((l) => !l.trim())} className="w-full rounded-xl bg-[#18181b] py-3 text-xs font-bold text-white disabled:opacity-40">
-            Lock In Statements →
-          </button>
+          <div className="flex gap-2">
+            <button type="button" onClick={fillIdea} className="inline-flex items-center gap-1 rounded-xl border border-black/15 bg-zinc-50 px-3 py-3 text-xs font-bold text-zinc-700 hover:bg-zinc-100">
+              <Sparkles size={13} /> Ideas
+            </button>
+            <button type="submit" disabled={lines.some((l) => !l.trim())} className="flex-1 rounded-xl bg-[#18181b] py-3 text-xs font-bold text-white disabled:opacity-40">
+              Lock In Statements →
+            </button>
+          </div>
         </form>
       )}
 
@@ -387,6 +411,9 @@ export function TwoTruthsGame({ room, pid, send }) {
           {(gs.statements || []).map((st, idx) => {
             const isLie = gs.phase === 'reveal' && gs.lieIdx === idx;
             const isMine = myVote === idx;
+            const voters = gs.phase === 'reveal'
+              ? Object.entries(gs.votes || {}).filter(([, v]) => v === idx).map(([id]) => room.players.find((p) => p.id === id)?.avatar || '😀')
+              : [];
             return (
               <button
                 key={idx}
@@ -401,12 +428,22 @@ export function TwoTruthsGame({ room, pid, send }) {
                       : 'border-black/10 bg-white text-[#18181b] hover:border-amber-400'
                 }`}
               >
-                <span className="mr-2 font-mono-num text-xs text-zinc-400">#{idx + 1}</span>
-                {st}
-                {isLie && <span className="ml-2 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-black text-white">THE LIE!</span>}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    <span className="mr-2 font-mono-num text-xs text-zinc-400">#{idx + 1}</span>
+                    {st}
+                    {isLie && <span className="ml-2 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-black text-white">THE LIE!</span>}
+                  </span>
+                  {voters.length > 0 && <span className="text-base">{voters.join(' ')}</span>}
+                </div>
               </button>
             );
           })}
+          {gs.phase === 'voting' && Object.keys(gs.votes || {}).length > 0 && (
+            <button type="button" onClick={() => send({ type: 'ttal_reveal' })} className="w-full rounded-xl border border-black/15 bg-white py-2.5 text-xs font-bold text-zinc-700">
+              Reveal Now ({Object.keys(gs.votes || {}).length} voted)
+            </button>
+          )}
           {gs.phase === 'reveal' && (
             <button type="button" onClick={() => send({ type: 'ttal_next' })} className="w-full rounded-xl bg-[#18181b] py-3 text-xs font-bold text-white">
               Next Player’s Turn →

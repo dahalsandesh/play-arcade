@@ -44,7 +44,13 @@ const MULTI_GAMES = [
   { id: 'highlow', title: 'Higher/Lower', img: '/games/mp-highlow.svg', tag: '30P', group: 'party' },
   { id: 'stroop', title: 'Color Trap', img: '/games/mp-stroop.svg', tag: '30P', group: 'party' },
   { id: 'targets', title: 'Target Blitz', img: '/games/mp-targets.svg', tag: '30P', group: 'party' },
+  { id: 'wheel3d', title: '3D Spin Wheel', img: '/games/mp-wheel3d.svg', tag: '🎡 3D', group: 'party' },
+  { id: 'never', title: 'Never Have I', img: '/games/mp-never.svg', tag: '✋ 30P', group: 'party' },
   { id: 'mduel', title: 'Memory Duel', img: '/games/mp-mduel.svg', tag: '30P', group: 'party' },
+  { id: 'lovematch', title: 'Love Match 3D', img: '/games/mp-lovematch.svg', tag: '💗 3D', group: 'duel' },
+  { id: 'truthdare', title: 'Truth or Dare', img: '/games/mp-truthdare.svg', tag: '🔥 2P+', group: 'duel' },
+  { id: 'deeptalk', title: 'Deep Talks', img: '/games/mp-deeptalk.svg', tag: '🌙 Talk', group: 'duel' },
+  { id: 'dice3d', title: '3D Date Dice', img: '/games/mp-dice3d.svg', tag: '🎲 3D', group: 'duel' },
   { id: 'whois', title: 'Who Is More?', img: '/games/mp-whois.svg', tag: '💕 2P', group: 'duel' },
   { id: 'finish', title: 'Finish Sentence', img: '/games/mp-finish.svg', tag: '💕 2P', group: 'duel' },
   { id: 'wavelength', title: 'Sync Wavelength', img: '/games/mp-wavelength.svg', tag: '💕 2P', group: 'duel' },
@@ -151,7 +157,8 @@ export default function Home() {
     retro: true,
     strategy: true,
     puzzle: true,
-    multi: true,
+    duel: true,
+    party: true,
   });
 
   useEffect(() => {
@@ -252,8 +259,8 @@ export default function Home() {
         <Section
           title="Couples & 2P Online Duels"
           count={duelGames.length}
-          open={activeCat === 'duel' || openSections.multi}
-          onToggle={() => toggleSection('multi')}
+          open={activeCat === 'duel' || openSections.duel}
+          onToggle={() => toggleSection('duel')}
           right={
             <button
               type="button"
@@ -276,8 +283,8 @@ export default function Home() {
         <Section
           title="Party Rooms (3–30P)"
           count={partyGames.length}
-          open={activeCat === 'multi' || openSections.multi}
-          onToggle={() => toggleSection('multi')}
+          open={activeCat === 'multi' || openSections.party}
+          onToggle={() => toggleSection('party')}
           right={
             <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">
               {hiddenMultiCount > 0 && (

@@ -118,3 +118,52 @@ body {
 .anim-swipe-right { animation: swipe-r 140ms ease-out; }
 .anim-swipe-up { animation: swipe-u 140ms ease-out; }
 .anim-swipe-down { animation: swipe-d 140ms ease-out; }
+
+/* === Floating Emoji Reactions, Speaking Pulse & 3D Flip Cards === */
+@keyframes float-up-react {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 16px) scale(0.55) rotate(-8deg);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, -18px) scale(1.18) rotate(6deg);
+  }
+  45% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--sway, 18px)), -190px) scale(1.05) rotate(-5deg);
+  }
+  80% {
+    opacity: 0.9;
+    transform: translate(calc(-50% - var(--sway, 14px)), -360px) scale(0.95) rotate(8deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -480px) scale(0.75) rotate(-6deg);
+  }
+}
+
+.anim-float-react {
+  animation: float-up-react 2.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes voice-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.65); }
+  50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+}
+
+.anim-voice-pulse {
+  animation: voice-pulse 1.15s ease-in-out infinite;
+}
+
+@keyframes heartbeat-soft {
+  0%, 100% { transform: scale(1); }
+  14% { transform: scale(1.12); }
+  28% { transform: scale(1); }
+  42% { transform: scale(1.08); }
+  70% { transform: scale(1); }
+}
+
+.anim-heartbeat {
+  animation: heartbeat-soft 1.4s ease-in-out infinite;
+}
