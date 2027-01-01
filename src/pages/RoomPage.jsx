@@ -153,13 +153,28 @@ export default function RoomPage() {
 
   useEffect(() => {
     if (!joined || !code) return undefined;
-    const url = `${API_WS_BASE}/api/room/${code}/ws?pid=${encodeURIComponent(profileRef.current.id)}&name=${encodeURIComponent(profileRef.current.name)}&avatar=${encodeURIComponent(profileRef.current.avatar)}`;
-    const ws = new WebSocket(url);
-    wsRef.current = ws;
+    let closedByUser = false;
+    let retryMs = 1200;
+    let retryTimer = null;
+    let pingTimer = null;
 
-    ws.onopen = () => setConnected(true);
-    ws.onclose = () => setConnected(false);
-    ws.onmessage = (ev) => {
+    const connectWs = () => {
+      const url = `${API_WS_BASE}/api/room/${code}/ws?pid=${encodeURIComponent(profileRef.current.id)}&name=${encodeURIComponent(profileRef.current.name)}&avatar=${encodeURIComponent(profileRef.current.avatar)}`;
+      const ws = new WebSocket(url);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        setConnected(true);
+        retryMs = 1200;
+      };
+      ws.onclose = () => {
+        setConnected(false);
+        if (!closedByUser) {
+          retryTimer = setTimeout(connectWs, retryMs);
+          retryMs = Math.min(8000, Math.round(retryMs * 1.5));
+        }
+      };
+      ws.onmessage = (ev) => {
       try {
         const msg = JSON.parse(ev.data);
         if (msg.type === 'state') {
@@ -250,14 +265,34 @@ export default function RoomPage() {
         }
       } catch { /* ignore */ }
     };
+    };
 
-    const ping = setInterval(() => {
-      if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'ping' }));
-    }, 25000);
+    connectWs();
+
+    pingTimer = setInterval(() => {
+      if (wsRef.current?.readyState === 1) wsRef.current.send(JSON.stringify({ type: 'ping' }));
+    }, 12000);
+
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        if (wsRef.current?.readyState === 1) wsRef.current.send(JSON.stringify({ type: 'ping' }));
+        else if (!closedByUser && wsRef.current?.readyState > 1) connectWs();
+      }
+    };
+    const onUnload = () => {
+      closedByUser = true;
+      try { wsRef.current?.close(); } catch { /* ignore */ }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pagehide', onUnload);
 
     return () => {
-      clearInterval(ping);
-      ws.close();
+      closedByUser = true;
+      clearInterval(pingTimer);
+      clearTimeout(retryTimer);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pagehide', onUnload);
+      try { wsRef.current?.close(); } catch { /* ignore */ }
     };
   }, [joined, code]);
 
@@ -583,8 +618,15 @@ export default function RoomPage() {
         <div className="min-w-0 space-y-4 lg:col-span-4">
           <div className="space-y-2.5 rounded-2xl border border-black/10 bg-white p-4">
             <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-zinc-500">
-              <span className="inline-flex items-center gap-1.5"><Users size={13} /> Players ({players.length})</span>
-              {isHost && <button type="button" onClick={() => send({ type: 'reset_scores' })} className="text-[10px] font-semibold text-zinc-400 hover:text-zinc-700">Reset</button>}
+              <span className="inline-flex items-center gap-1.5"><Users size={13} /> Players ({players.filter((x) => x.connected).length})</span>
+              {isHost && (
+                <div className="flex items-center gap-2">
+                  {players.some((x) => !x.connected) && (
+                    <button type="button" onClick={() => send({ type: 'clear_ghosts' })} className="text-[10px] font-bold text-rose-600 hover:underline">Clear Ghosts</button>
+                  )}
+                  <button type="button" onClick={() => send({ type: 'reset_scores' })} className="text-[10px] font-semibold text-zinc-400 hover:text-zinc-700">Reset</button>
+                </div>
+              )}
             </div>
 
             {/* Quick Vibe / Mood Picker */}
@@ -634,6 +676,16 @@ export default function RoomPage() {
                         </button>
                       )}
                       <span className="font-mono-num font-bold text-[#18181b]">{p.score} pts</span>
+                      {isHost && p.id !== profile.id && (
+                        <button
+                          type="button"
+                          onClick={() => send({ type: 'kick_player', targetId: p.id })}
+                          title={`Remove ${p.name}`}
+                          className="rounded-full px-1 text-[11px] font-bold text-zinc-400 hover:bg-rose-50 hover:text-rose-600"
+                        >
+                          ×
+                        </button>
+                      )}
                     </div>
                   </div>
 

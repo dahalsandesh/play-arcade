@@ -779,6 +779,7 @@ export class GameRoom {
     this.chat = [];
     this.gameState = {};
     this.timers = [];
+    this.lastImpostorIds = [];
   }
 
   /**
@@ -867,6 +868,7 @@ export class GameRoom {
       delete gs.picks;
     }
     if (this.game === 'impostor' && gs.phase !== 'reveal') {
+      delete gs.impostorIds;
       delete gs.impostorId;
       delete gs.secretPlace;
       delete gs.secretHint;
@@ -897,8 +899,12 @@ export class GameRoom {
         payload.tabooCard = { word: this.gameState.word, banned: this.gameState.banned, cat: this.gameState.cat };
       }
       if (this.game === 'impostor' && this.gameState.phase !== 'reveal') {
-        payload.impostorRole = this.gameState.impostorId === pid
-          ? { isImpostor: true, hint: this.gameState.secretHint }
+        const isImp = Array.isArray(this.gameState.impostorIds)
+          ? this.gameState.impostorIds.includes(pid)
+          : this.gameState.impostorId === pid;
+        const showHint = this.gameState.config?.hintMode === 'vague';
+        payload.impostorRole = isImp
+          ? { isImpostor: true, hint: showHint ? this.gameState.secretHint : '' }
           : { isImpostor: false, place: this.gameState.secretPlace };
       }
       this.send(ws, payload);
@@ -948,11 +954,7 @@ export class GameRoom {
     }
 
     if (game === 'impostor') {
-      const pick = randFrom(IMPOSTOR_PLACES);
-      const imp = online.length ? randFrom(online).id : null;
-      this.gameState = { phase: 'discuss', impostorId: imp, secretPlace: pick.place, secretHint: pick.hint, votes: {}, endsAt: Date.now() + 90000 };
-      this.addSystemMsg('Roles assigned! Ask short questions and find the Impostor.');
-      this.broadcastState();
+      this.startImpostorMatch(this.gameState?.config || {});
       return;
     }
 
@@ -1323,6 +1325,251 @@ export class GameRoom {
     }
   }
 
+  startImpostorMatch(rawCfg = {}) {
+    this.clearTimers();
+    const online = this.connectedPlayers();
+    const maxImpAllowed = online.length >= 5 ? 2 : 1;
+    const config = {
+      impostorCount: Math.max(1, Math.min(maxImpAllowed, Number(rawCfg.impostorCount) || 1)),
+      maxRounds: [2, 3, 4].includes(Number(rawCfg.maxRounds)) ? Number(rawCfg.maxRounds) : 3,
+      hintMode: rawCfg.hintMode === 'vague' ? 'vague' : 'off',
+      tieRule: rawCfg.tieRule === 'random' ? 'random' : 'skip',
+      timerSec: [0, 45, 60, 90].includes(Number(rawCfg.timerSec)) ? Number(rawCfg.timerSec) : 60,
+    };
+    const pick = this.drawUnique('impostor_places', IMPOSTOR_PLACES) || randFrom(IMPOSTOR_PLACES);
+    // Avoid picking the exact same impostor back-to-back whenever possible
+    const pool = shuffle(online.map((p) => p.id));
+    const freshPool = pool.filter((id) => !this.lastImpostorIds.includes(id));
+    const chosen = [...freshPool, ...pool.filter((id) => this.lastImpostorIds.includes(id))].slice(0, Math.min(config.impostorCount, Math.max(1, online.length)));
+    this.lastImpostorIds = chosen;
+
+    this.gameState = {
+      phase: 'discuss',
+      round: 1,
+      config,
+      aliveIds: online.map((p) => p.id),
+      eliminatedIds: [],
+      impostorIds: chosen,
+      impostorId: chosen[0] || null,
+      secretPlace: pick.place,
+      secretHint: pick.hint,
+      votes: {},
+      voteOrder: shuffle(online.map((p) => p.id)),
+      history: [],
+      lastRound: null,
+      winner: null, // 'crew' | 'impostor'
+      endsAt: config.timerSec > 0 ? Date.now() + config.timerSec * 1000 : null,
+    };
+    this.addSystemMsg(`🕵️ Impostor Match started! Round 1/${config.maxRounds} · ${chosen.length} Impostor${chosen.length > 1 ? 's' : ''}`);
+    this.broadcastState();
+  }
+
+  resolveImpostorRound(force = false) {
+    const gs = this.gameState;
+    if (this.game !== 'impostor' || gs.phase !== 'discuss') return;
+    const aliveOnline = (gs.aliveIds || []).filter((id) => this.players.get(id)?.connected);
+    const counts = {};
+    let skips = 0;
+    for (const [voter, target] of Object.entries(gs.votes || {})) {
+      if (!aliveOnline.includes(voter)) continue;
+      if (!target || target === 'skip') skips += 1;
+      else counts[target] = (counts[target] || 0) + 1;
+    }
+
+    const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+    let ejectedId = null;
+    let outcome = 'skip'; // 'ejected' | 'tie' | 'skip'
+
+    if (sorted.length > 0 && sorted[0][1] > skips) {
+      const topVotes = sorted[0][1];
+      const tied = sorted.filter(([, c]) => c === topVotes).map(([id]) => id);
+      if (tied.length === 1) {
+        ejectedId = tied[0];
+        outcome = 'ejected';
+      } else if (gs.config?.tieRule === 'random') {
+        ejectedId = randFrom(tied);
+        outcome = 'ejected';
+      } else {
+        outcome = 'tie';
+      }
+    } else if (force && sorted.length > 0) {
+      ejectedId = sorted[0][0];
+      outcome = 'ejected';
+    }
+
+    let ejectedRole = '';
+    let ejectedName = '';
+    if (ejectedId) {
+      gs.aliveIds = (gs.aliveIds || []).filter((id) => id !== ejectedId);
+      if (!gs.eliminatedIds.includes(ejectedId)) gs.eliminatedIds.push(ejectedId);
+      ejectedRole = (gs.impostorIds || []).includes(ejectedId) ? 'impostor' : 'crew';
+      ejectedName = this.players.get(ejectedId)?.name || 'Player';
+    }
+
+    const summary = {
+      round: gs.round,
+      counts,
+      skips,
+      outcome,
+      ejectedId,
+      ejectedName,
+      ejectedRole,
+    };
+    gs.lastRound = summary;
+    gs.history.push(summary);
+
+    // Win condition checks!
+    const aliveImps = (gs.aliveIds || []).filter((id) => (gs.impostorIds || []).includes(id) && this.players.get(id)?.connected);
+    const aliveCrew = (gs.aliveIds || []).filter((id) => !(gs.impostorIds || []).includes(id) && this.players.get(id)?.connected);
+
+    if (aliveImps.length === 0) {
+      gs.winner = 'crew';
+      gs.phase = 'reveal';
+      for (const pl of this.players.values()) {
+        if (!(gs.impostorIds || []).includes(pl.id) && pl.connected) {
+          pl.score += 80;
+          pl.wins += 1;
+        }
+      }
+      this.addSystemMsg(`🎉 CREW WINS! All impostors caught in Round ${gs.round}!`);
+    } else if (aliveImps.length >= aliveCrew.length || gs.round >= (gs.config?.maxRounds || 3)) {
+      gs.winner = 'impostor';
+      gs.phase = 'reveal';
+      for (const iid of (gs.impostorIds || [])) {
+        const imp = this.players.get(iid);
+        if (imp) { imp.score += 120; imp.wins += 1; }
+      }
+      this.addSystemMsg(`😈 IMPOSTOR${(gs.impostorIds || []).length > 1 ? 'S' : ''} WIN! Survived ${gs.round} round(s)!`);
+    } else {
+      gs.phase = 'round_result';
+      this.addSystemMsg(
+        ejectedId
+          ? `Round ${gs.round}: ${ejectedName} was ejected (${ejectedRole.toUpperCase()})!`
+          : `Round ${gs.round}: ${outcome === 'tie' ? 'Vote tied' : 'Skipped'} — nobody ejected!`
+      );
+    }
+    this.broadcastState();
+  }
+
+  disconnectPlayer(pid, reason = 'left') {
+    const p = this.players.get(pid);
+    if (!p) return;
+    p.connected = false;
+    p.disconnectedAt = Date.now();
+    const wasInVoice = p.inVoice;
+    p.inVoice = false;
+    p.speaking = false;
+    if (wasInVoice) this.broadcast({ type: 'voice_leave', pid });
+    // Close any lingering sockets belonging to this player
+    for (const [s, spid] of [...this.sessions.entries()]) {
+      if (spid === pid) {
+        this.sessions.delete(s);
+        try { s.close(); } catch { /* ignore */ }
+      }
+    }
+    const remaining = this.connectedPlayers();
+    if (this.hostId === pid) this.hostId = remaining[0]?.id || null;
+    if (reason === 'stale') this.addSystemMsg(`⚠️ ${p.name} lost connection.`);
+    if (reason === 'kicked') {
+      this.addSystemMsg(`🚪 ${p.name} was removed by host.`);
+      this.players.delete(pid);
+    }
+
+    // Reassign active turn/seat owners automatically so rooms never stall
+    if (this.game === 'emoji' && this.gameState.giverId === pid && this.gameState.phase === 'guessing' && remaining.length) {
+      this.gameState.giverId = remaining[0].id;
+      this.addSystemMsg(`${remaining[0].name} took over Emoji clues!`);
+    }
+    if (this.game === 'draw' && this.gameState.drawerId === pid && (this.gameState.phase === 'drawing' || this.gameState.phase === 'choosing') && remaining.length) {
+      this.gameState.drawerId = remaining[0].id;
+      this.addSystemMsg(`${remaining[0].name} took over drawing!`);
+    }
+    if (this.game === 'wavelength' && this.gameState.clueGiverId === pid && this.gameState.phase === 'clue' && remaining.length) {
+      this.gameState.clueGiverId = remaining[0].id;
+      this.addSystemMsg(`${remaining[0].name} took over Wavelength clue!`);
+    }
+    if (this.game === 'knowme' && this.gameState.subjectId === pid && this.gameState.phase === 'answering' && remaining.length) {
+      this.gameState.subjectId = remaining[0].id;
+      this.addSystemMsg(`${remaining[0].name} is now in the hot seat!`);
+    }
+    if (this.game === 'ttal' && this.gameState.authorId === pid && this.gameState.phase === 'writing' && remaining.length) {
+      this.gameState.authorId = remaining[0].id;
+      this.addSystemMsg(`${remaining[0].name} took over Two Truths & a Lie!`);
+    }
+    if (this.game === 'truthdare' && this.gameState.turnId === pid && remaining.length) {
+      this.gameState.turnId = remaining[0].id;
+      this.addSystemMsg(`${remaining[0].name} took over Truth or Dare!`);
+    }
+    if (this.game === 'taboo' && this.gameState.giverId === pid && this.gameState.phase === 'playing' && remaining.length) {
+      this.gameState.giverId = remaining[0].id;
+      this.addSystemMsg(`${remaining[0].name} took over Taboo card!`);
+    }
+    if (['hockey', 'checkers', 'dots'].includes(this.game) && remaining.length) {
+      if (this.gameState.p1 === pid) {
+        this.gameState.p1 = remaining[0].id;
+        if (this.gameState.p2 === remaining[0].id) this.gameState.p2 = remaining[1]?.id || null;
+        if (this.game === 'dots' && this.gameState.turn === pid) this.gameState.turn = this.gameState.p1;
+        this.addSystemMsg(`${remaining[0].name} took over Player 1!`);
+      } else if (this.gameState.p2 === pid) {
+        this.gameState.p2 = remaining.find((r) => r.id !== this.gameState.p1)?.id || null;
+        if (this.game === 'dots' && this.gameState.turn === pid) this.gameState.turn = this.gameState.p1;
+      }
+    }
+
+    // Re-check stalled voting games so dropping ghosts never freeze a round!
+    this.recheckRoundCompletion();
+    this.broadcastState();
+  }
+
+  recheckRoundCompletion() {
+    const gs = this.gameState;
+    const online = this.connectedPlayers();
+    if (!online.length) return;
+    if (this.game === 'impostor' && gs.phase === 'discuss') {
+      const aliveOnline = (gs.aliveIds || []).filter((id) => this.players.get(id)?.connected);
+      const voted = Object.keys(gs.votes || {}).filter((id) => aliveOnline.includes(id));
+      if (aliveOnline.length > 0 && voted.length >= aliveOnline.length) {
+        this.resolveImpostorRound(false);
+      }
+    } else if (this.game === 'wyr' && gs.phase === 'voting') {
+      const voted = Object.keys(gs.votes || {}).filter((id) => this.players.get(id)?.connected);
+      if (voted.length >= online.length && voted.length > 0) {
+        gs.phase = 'reveal';
+        gs.played += 1;
+        const vals = voted.map((id) => gs.votes[id]);
+        if (vals.length >= 2 && vals.every((v) => v === vals[0])) gs.matches += 1;
+      }
+    } else if (this.game === 'whois' && gs.phase === 'voting') {
+      const voted = Object.keys(gs.votes || {}).filter((id) => this.players.get(id)?.connected);
+      if (voted.length >= online.length && voted.length > 0) {
+        gs.phase = 'reveal';
+        gs.played += 1;
+      }
+    } else if (this.game === 'likely' && gs.phase === 'voting') {
+      const voted = Object.keys(gs.votes || {}).filter((id) => this.players.get(id)?.connected);
+      if (voted.length >= online.length && voted.length > 0) gs.phase = 'reveal';
+    } else if (this.game === 'never' && gs.phase === 'voting') {
+      const voted = Object.keys(gs.votes || {}).filter((id) => this.players.get(id)?.connected);
+      if (voted.length >= online.length && voted.length > 0) gs.phase = 'reveal';
+    } else if (this.game === 'finish' && gs.phase === 'writing') {
+      const done = Object.keys(gs.answers || {}).filter((id) => this.players.get(id)?.connected);
+      if (done.length >= online.length && done.length > 0) gs.phase = 'reveal';
+    }
+  }
+
+  pruneStalePlayers() {
+    const now = Date.now();
+    const staleIds = [];
+    for (const [id, pl] of this.players.entries()) {
+      if (pl.connected && pl.lastSeen && now - pl.lastSeen > 32000) {
+        staleIds.push(id);
+      } else if (!pl.connected && pl.disconnectedAt && now - pl.disconnectedAt > 120000) {
+        this.players.delete(id);
+      }
+    }
+    for (const sid of staleIds) this.disconnectPlayer(sid, 'stale');
+  }
+
   startTabooRound(giverId, round = 1) {
     this.clearTimers();
     const card = this.drawUnique('taboo', TABOO_CARDS) || TABOO_CARDS[0];
@@ -1536,7 +1783,24 @@ export class GameRoom {
   handleMessage(ws, pid, msg) {
     const p = this.players.get(pid);
     if (!p) return;
+    p.lastSeen = Date.now();
+    p.connected = true;
+    this.pruneStalePlayers();
     if (msg.type === 'ping') { this.send(ws, { type: 'pong' }); return; }
+
+    if (msg.type === 'kick_player' && pid === this.hostId && msg.targetId && msg.targetId !== pid) {
+      this.disconnectPlayer(String(msg.targetId), 'kicked');
+      return;
+    }
+
+    if (msg.type === 'clear_ghosts' && pid === this.hostId) {
+      for (const [id, pl] of [...this.players.entries()]) {
+        if (!pl.connected) this.players.delete(id);
+      }
+      this.recheckRoundCompletion();
+      this.broadcastState();
+      return;
+    }
 
     if (msg.type === 'update_profile') {
       const cleanName = String(msg.name || '').trim().slice(0, 20);
@@ -2852,27 +3116,40 @@ export class GameRoom {
       return;
     }
 
-    // --- OFFICE IMPOSTOR ---
+    // --- OFFICE IMPOSTOR (Multi-Round Social Deduction + Configurable Rules!) ---
     if (this.game === 'impostor') {
       const gs = this.gameState;
-      if (msg.type === 'impostor_vote' && gs.phase === 'discuss') {
-        gs.votes[pid] = msg.targetId;
-        if (Object.keys(gs.votes).length >= Math.max(2, this.connectedPlayers().length)) {
-          gs.phase = 'reveal';
-          const counts = {};
-          Object.values(gs.votes).forEach((t) => { counts[t] = (counts[t] || 0) + 1; });
-          const caught = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] === gs.impostorId;
-          if (caught) {
-            for (const pl of this.connectedPlayers()) if (pl.id !== gs.impostorId) pl.score += 50;
-          } else {
-            const imp = this.players.get(gs.impostorId);
-            if (imp) { imp.score += 100; imp.wins += 1; }
-          }
+      if (msg.type === 'impostor_config' && pid === this.hostId) {
+        this.startImpostorMatch(msg.config || {});
+      } else if (msg.type === 'impostor_vote' && gs.phase === 'discuss') {
+        const aliveOnline = (gs.aliveIds || []).filter((id) => this.players.get(id)?.connected);
+        if (!aliveOnline.includes(pid)) return;
+        const target = msg.targetId === 'skip' ? 'skip' : msg.targetId;
+        if (target !== 'skip' && !aliveOnline.includes(target)) return;
+        gs.votes[pid] = target;
+        const votedAlive = Object.keys(gs.votes).filter((id) => aliveOnline.includes(id));
+        if (votedAlive.length >= Math.max(1, aliveOnline.length)) {
+          this.resolveImpostorRound(false);
+        } else {
+          this.broadcastState();
         }
+      } else if (msg.type === 'impostor_end_round' && gs.phase === 'discuss' && pid === this.hostId) {
+        this.resolveImpostorRound(false);
+      } else if (msg.type === 'impostor_continue' && gs.phase === 'round_result') {
+        gs.round = (gs.round || 1) + 1;
+        gs.votes = {};
+        gs.phase = 'discuss';
+        gs.voteOrder = shuffle((gs.aliveIds || []).filter((id) => this.players.get(id)?.connected));
+        gs.endsAt = gs.config?.timerSec > 0 ? Date.now() + gs.config.timerSec * 1000 : null;
+        this.addSystemMsg(`Round ${gs.round}/${gs.config?.maxRounds || 3} started! Vote wisely.`);
         this.broadcastState();
+      } else if (msg.type === 'impostor_reveal') {
+        gs.phase = 'reveal';
+        gs.winner = gs.winner || 'impostor';
+        this.broadcastState();
+      } else if (msg.type === 'impostor_next') {
+        this.startImpostorMatch(gs.config || {});
       }
-      if (msg.type === 'impostor_reveal') { gs.phase = 'reveal'; this.broadcastState(); }
-      if (msg.type === 'impostor_next') this.startGame('impostor');
       return;
     }
 
@@ -3141,17 +3418,18 @@ export class GameRoom {
     const [client, server] = Object.values(pair);
     server.accept();
 
+    this.pruneStalePlayers();
     const pid = String(url.searchParams.get('pid') || crypto.randomUUID()).slice(0, 36);
     const name = String(url.searchParams.get('name') || 'Guest').trim().slice(0, 20) || 'Guest';
     const avatar = String(url.searchParams.get('avatar') || '🎮').slice(0, 4);
 
     if (!this.players.has(pid)) {
-      this.players.set(pid, { id: pid, name, avatar, score: 0, wins: 0, connected: true });
+      this.players.set(pid, { id: pid, name, avatar, score: 0, wins: 0, connected: true, lastSeen: Date.now(), disconnectedAt: null });
       this.addSystemMsg(`${avatar} ${name} joined the room.`);
       this.track('room_join');
     } else {
       const existing = this.players.get(pid);
-      existing.name = name; existing.avatar = avatar; existing.connected = true;
+      existing.name = name; existing.avatar = avatar; existing.connected = true; existing.lastSeen = Date.now(); existing.disconnectedAt = null;
     }
     if (!this.hostId || !this.players.get(this.hostId)?.connected) this.hostId = pid;
 
@@ -3164,55 +3442,7 @@ export class GameRoom {
     const onLeave = () => {
       this.sessions.delete(server);
       if (![...this.sessions.values()].includes(pid) && this.players.has(pid)) {
-        const leftPlayer = this.players.get(pid);
-        leftPlayer.connected = false;
-        const wasInVoice = leftPlayer.inVoice;
-        leftPlayer.inVoice = false;
-        leftPlayer.speaking = false;
-        if (wasInVoice) this.broadcast({ type: 'voice_leave', pid });
-        const remaining = this.connectedPlayers();
-        if (this.hostId === pid) this.hostId = remaining[0]?.id || null;
-        // Reassign active turn/seat owners automatically so rooms never stall on disconnect
-        if (this.game === 'emoji' && this.gameState.giverId === pid && this.gameState.phase === 'guessing' && remaining.length) {
-          this.gameState.giverId = remaining[0].id;
-          this.addSystemMsg(`${remaining[0].name} took over Emoji clues!`);
-        }
-        if (this.game === 'draw' && this.gameState.drawerId === pid && (this.gameState.phase === 'drawing' || this.gameState.phase === 'choosing') && remaining.length) {
-          this.gameState.drawerId = remaining[0].id;
-          this.addSystemMsg(`${remaining[0].name} took over drawing!`);
-        }
-        if (this.game === 'wavelength' && this.gameState.clueGiverId === pid && this.gameState.phase === 'clue' && remaining.length) {
-          this.gameState.clueGiverId = remaining[0].id;
-          this.addSystemMsg(`${remaining[0].name} took over Wavelength clue!`);
-        }
-        if (this.game === 'knowme' && this.gameState.subjectId === pid && this.gameState.phase === 'answering' && remaining.length) {
-          this.gameState.subjectId = remaining[0].id;
-          this.addSystemMsg(`${remaining[0].name} is now in the hot seat!`);
-        }
-        if (this.game === 'ttal' && this.gameState.authorId === pid && this.gameState.phase === 'writing' && remaining.length) {
-          this.gameState.authorId = remaining[0].id;
-          this.addSystemMsg(`${remaining[0].name} took over Two Truths & a Lie!`);
-        }
-        if (this.game === 'truthdare' && this.gameState.turnId === pid && remaining.length) {
-          this.gameState.turnId = remaining[0].id;
-          this.addSystemMsg(`${remaining[0].name} took over Truth or Dare!`);
-        }
-        if (this.game === 'taboo' && this.gameState.giverId === pid && this.gameState.phase === 'playing' && remaining.length) {
-          this.gameState.giverId = remaining[0].id;
-          this.addSystemMsg(`${remaining[0].name} took over Taboo card!`);
-        }
-        if (['hockey', 'checkers', 'dots'].includes(this.game) && remaining.length) {
-          if (this.gameState.p1 === pid) {
-            this.gameState.p1 = remaining[0].id;
-            if (this.gameState.p2 === remaining[0].id) this.gameState.p2 = remaining[1]?.id || null;
-            if (this.game === 'dots' && this.gameState.turn === pid) this.gameState.turn = this.gameState.p1;
-            this.addSystemMsg(`${remaining[0].name} took over Player 1!`);
-          } else if (this.gameState.p2 === pid) {
-            this.gameState.p2 = remaining.find((r) => r.id !== this.gameState.p1)?.id || null;
-            if (this.game === 'dots' && this.gameState.turn === pid) this.gameState.turn = this.gameState.p1;
-          }
-        }
-        this.broadcastState();
+        this.disconnectPlayer(pid, 'left');
       }
     };
     server.addEventListener('close', onLeave);

@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Bomb, Crosshair, Trophy, Zap } from 'lucide-react';
+import { Bomb, Crosshair, Eye, EyeOff, Settings2, Trophy, Zap } from 'lucide-react';
 import { getNeighbors, getJumps } from '../lib/bagchal.js';
 import { BagchalBoard } from './GameBagchal.jsx';
 import { sfx } from '../lib/sfx.js';
+import { fireConfetti } from '../lib/confetti.js';
 
 // 1. LIVE MULTIPLAYER TYPING RACE (Nitro Office!)
 export function TypingRaceGame({ room, pid, send }) {
@@ -301,53 +302,325 @@ export function TugGame({ room, pid, send }) {
   );
 }
 
-// 5. OFFICE IMPOSTOR (Find the Spy!)
+// 5. OFFICE IMPOSTOR (Multi-Round Social Deduction, Hidden Tap-to-Peek, Configurable Rules!)
 export function ImpostorGame({ room, pid, impostorRole, send }) {
   const gs = room.gameState || {};
+  const isHost = room.hostId === pid;
+  const cfg = gs.config || { impostorCount: 1, maxRounds: 3, hintMode: 'off', tieRule: 'skip', timerSec: 60 };
   const votes = gs.votes || {};
   const myVote = votes[pid];
-  const impName = room.players.find((p) => p.id === gs.impostorId)?.name || 'Unknown';
+  const aliveIds = gs.aliveIds || room.players.filter((p) => p.connected).map((p) => p.id);
+  const aliveOnline = aliveIds.filter((id) => room.players.some((p) => p.id === id && p.connected));
+  const amAlive = aliveIds.includes(pid);
+  const eliminatedIds = gs.eliminatedIds || [];
+  const impNames = (gs.impostorIds || (gs.impostorId ? [gs.impostorId] : []))
+    .map((id) => room.players.find((p) => p.id === id)?.name || 'Unknown');
+
+  const [peekOpen, setPeekOpen] = useState(false);
+  const [peekSecs, setPeekSecs] = useState(0);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [draftCfg, setDraftCfg] = useState(cfg);
+  const [secsLeft, setSecsLeft] = useState(cfg.timerSec || 0);
+  const peekTimerRef = useRef(null);
+
+  useEffect(() => { setDraftCfg(cfg); }, [gs.round, gs.phase]);
+
+  // Hide role immediately when round/phase changes
+  useEffect(() => {
+    setPeekOpen(false);
+    setPeekSecs(0);
+    if (peekTimerRef.current) { clearInterval(peekTimerRef.current); peekTimerRef.current = null; }
+  }, [gs.phase, gs.round]);
+
+  // Discussion countdown bar
+  useEffect(() => {
+    if (gs.phase !== 'discuss' || !gs.endsAt) { setSecsLeft(0); return undefined; }
+    const id = setInterval(() => {
+      setSecsLeft(Math.max(0, Math.ceil((gs.endsAt - Date.now()) / 1000)));
+    }, 250);
+    return () => clearInterval(id);
+  }, [gs.phase, gs.endsAt]);
+
+  useEffect(() => {
+    if (gs.phase === 'reveal') {
+      sfx.win();
+      fireConfetti({ particleCount: 70 });
+    }
+  }, [gs.phase]);
+
+  useEffect(() => () => { if (peekTimerRef.current) clearInterval(peekTimerRef.current); }, []);
+
+  const togglePeek = () => {
+    if (peekOpen) {
+      setPeekOpen(false);
+      setPeekSecs(0);
+      if (peekTimerRef.current) { clearInterval(peekTimerRef.current); peekTimerRef.current = null; }
+      return;
+    }
+    sfx.pop();
+    setPeekOpen(true);
+    setPeekSecs(4);
+    if (peekTimerRef.current) clearInterval(peekTimerRef.current);
+    peekTimerRef.current = setInterval(() => {
+      setPeekSecs((s) => {
+        if (s <= 1) {
+          clearInterval(peekTimerRef.current);
+          peekTimerRef.current = null;
+          setPeekOpen(false);
+          return 0;
+        }
+        return s - 1;
+      });
+    }, 1000);
+  };
+
+  // Shuffled vote order so impostor cannot be inferred from list position
+  const orderedVotePlayers = (gs.voteOrder?.length ? gs.voteOrder : aliveOnline)
+    .map((id) => room.players.find((p) => p.id === id))
+    .filter((p) => p && p.connected && aliveIds.includes(p.id) && p.id !== pid);
+
+  const votedCount = Object.keys(votes).filter((id) => aliveOnline.includes(id)).length;
+  const lr = gs.lastRound;
 
   return (
     <div className="space-y-4">
-      <div className="rounded-3xl bg-[#18181b] p-6 text-center text-white">
-        {gs.phase === 'reveal' ? (
-          <>
-            <div className="text-xs font-bold uppercase text-amber-300">Impostor Revealed</div>
-            <div className="font-display mt-1 text-3xl font-bold">{impName} was the Impostor!</div>
-            <div className="mt-1 text-sm text-zinc-400">Secret location: <strong className="text-emerald-400">{gs.secretPlace}</strong></div>
-          </>
-        ) : impostorRole?.isImpostor ? (
-          <>
-            <div className="text-xs font-bold uppercase text-rose-400">Your Secret Role</div>
-            <div className="font-display mt-1 text-4xl font-bold text-rose-300">YOU ARE THE IMPOSTOR</div>
-            <div className="mt-1 text-xs text-zinc-400">Bluff! Hint: {impostorRole.hint}</div>
-          </>
-        ) : (
-          <>
-            <div className="text-xs font-bold uppercase text-emerald-400">Secret Location (Don’t say it!)</div>
-            <div className="font-display mt-1 text-4xl font-bold">{impostorRole?.place || '…'}</div>
-            <div className="mt-1 text-xs text-zinc-400">Ask clues &amp; vote out the Impostor.</div>
-          </>
-        )}
+      {/* Round Header + Rules Button */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#18181b] px-4 py-2.5 text-xs font-bold text-white">
+        <span className="inline-flex items-center gap-2">
+          <span className="text-amber-300">🕵️ Round {gs.round || 1}/{cfg.maxRounds}</span>
+          <span className="text-zinc-400">· {aliveOnline.length} alive</span>
+          {cfg.impostorCount > 1 && <span className="rounded-full bg-rose-600/80 px-2 py-0.5 text-[10px]">{cfg.impostorCount} Impostors</span>}
+        </span>
+        <div className="flex items-center gap-2">
+          {gs.phase === 'discuss' && gs.endsAt && (
+            <span className={`font-mono-num rounded-full px-2.5 py-0.5 text-[11px] font-black ${secsLeft <= 12 ? 'bg-rose-600 text-white' : 'bg-white/15 text-emerald-300'}`}>
+              {secsLeft}s
+            </span>
+          )}
+          {isHost && (
+            <button
+              type="button"
+              onClick={() => setRulesOpen((v) => !v)}
+              className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[10px] hover:bg-white/20"
+            >
+              <Settings2 size={11} /> Rules
+            </button>
+          )}
+        </div>
       </div>
 
-      {gs.phase === 'discuss' && (
-        <div className="space-y-2">
-          <div className="text-xs font-bold uppercase text-zinc-500">Vote who is the Impostor ({Object.keys(votes).length} voted)</div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {room.players.filter((p) => p.id !== pid).map((p) => (
-              <button key={p.id} type="button" onClick={() => { sfx.move(); send({ type: 'impostor_vote', targetId: p.id }); }} className={`rounded-xl border-2 p-3 text-xs font-bold ${myVote === p.id ? 'border-rose-500 bg-rose-50 text-rose-900' : 'border-black/10 bg-white'}`}>
-                {p.avatar} {p.name}
-              </button>
-            ))}
+      {/* Host Configurable Rules Drawer */}
+      {isHost && rulesOpen && (
+        <div className="space-y-3 rounded-2xl border border-black/15 bg-white p-4 text-xs shadow-sm">
+          <div className="font-bold uppercase tracking-wider text-zinc-500">Match Rules</div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <label className="space-y-1 font-semibold">
+              Impostors
+              <select value={draftCfg.impostorCount} onChange={(e) => setDraftCfg((c) => ({ ...c, impostorCount: Number(e.target.value) }))} className="h-9 w-full rounded-lg border border-black/15 px-2">
+                <option value={1}>1 Impostor</option>
+                <option value={2}>2 Impostors (5+P)</option>
+              </select>
+            </label>
+            <label className="space-y-1 font-semibold">
+              Max Rounds
+              <select value={draftCfg.maxRounds} onChange={(e) => setDraftCfg((c) => ({ ...c, maxRounds: Number(e.target.value) }))} className="h-9 w-full rounded-lg border border-black/15 px-2">
+                <option value={2}>2 Rounds</option>
+                <option value={3}>3 Rounds</option>
+                <option value={4}>4 Rounds</option>
+              </select>
+            </label>
+            <label className="space-y-1 font-semibold">
+              Impostor Hint
+              <select value={draftCfg.hintMode} onChange={(e) => setDraftCfg((c) => ({ ...c, hintMode: e.target.value }))} className="h-9 w-full rounded-lg border border-black/15 px-2">
+                <option value="off">Off (Hard / Classic)</option>
+                <option value="vague">Vague Hint</option>
+              </select>
+            </label>
+            <label className="space-y-1 font-semibold">
+              On Tie Vote
+              <select value={draftCfg.tieRule} onChange={(e) => setDraftCfg((c) => ({ ...c, tieRule: e.target.value }))} className="h-9 w-full rounded-lg border border-black/15 px-2">
+                <option value="skip">No Elimination</option>
+                <option value="random">Random Eject</option>
+              </select>
+            </label>
+            <label className="space-y-1 font-semibold">
+              Timer
+              <select value={draftCfg.timerSec} onChange={(e) => setDraftCfg((c) => ({ ...c, timerSec: Number(e.target.value) }))} className="h-9 w-full rounded-lg border border-black/15 px-2">
+                <option value={45}>45s</option>
+                <option value={60}>60s</option>
+                <option value={90}>90s</option>
+                <option value={0}>No Limit</option>
+              </select>
+            </label>
           </div>
-          <button type="button" onClick={() => send({ type: 'impostor_reveal' })} className="rounded-full border border-black/15 bg-white px-4 py-1.5 text-xs font-semibold">Reveal Early</button>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setRulesOpen(false)} className="rounded-full px-3 py-1.5 font-semibold text-zinc-500">Cancel</button>
+            <button
+              type="button"
+              onClick={() => { send({ type: 'impostor_config', config: draftCfg }); setRulesOpen(false); }}
+              className="rounded-full bg-[#18181b] px-4 py-1.5 font-bold text-white"
+            >
+              Apply &amp; New Match
+            </button>
+          </div>
         </div>
       )}
 
-      {gs.phase === 'reveal' && (
-        <button type="button" onClick={() => send({ type: 'impostor_next' })} className="rounded-full bg-[#18181b] px-5 py-2 text-xs font-bold text-white">New Round</button>
+      {/* Secret Role Card — HIDDEN BY DEFAULT, Tap to Peek (auto-hides in 4s!) */}
+      {gs.phase === 'reveal' ? (
+        <div className={`space-y-2 rounded-3xl p-6 text-center text-white shadow-xl ${gs.winner === 'crew' ? 'bg-gradient-to-br from-emerald-600 to-teal-700' : 'bg-gradient-to-br from-rose-600 to-purple-900'}`}>
+          <div className="text-xs font-black uppercase tracking-widest text-amber-200">
+            {gs.winner === 'crew' ? '🎉 CREW WINS!' : '😈 IMPOSTOR WINS!'}
+          </div>
+          <div className="font-display text-3xl font-black">
+            {impNames.join(' & ')} {impNames.length > 1 ? 'were the Impostors!' : 'was the Impostor!'}
+          </div>
+          <div className="text-sm text-white/90">
+            Secret location: <strong className="rounded-lg bg-black/25 px-2 py-0.5 text-amber-200">{gs.secretPlace}</strong>
+          </div>
+          {(gs.history || []).length > 0 && (
+            <div className="mt-3 space-y-1 rounded-2xl bg-black/25 p-3 text-left text-[11px]">
+              {gs.history.map((h) => (
+                <div key={h.round} className="flex justify-between gap-2">
+                  <span className="font-bold">R{h.round}:</span>
+                  <span>
+                    {h.outcome === 'ejected'
+                      ? `${h.ejectedName} ejected (${h.ejectedRole.toUpperCase()})`
+                      : h.outcome === 'tie' ? 'Tie — nobody ejected' : 'Skipped — nobody ejected'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="pt-2">
+            <button type="button" onClick={() => send({ type: 'impostor_next' })} className="rounded-full bg-white px-6 py-2.5 text-xs font-black text-[#18181b] shadow">
+              Play Again (Fresh Shuffle)
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={togglePeek}
+          className={`w-full select-none rounded-3xl border-4 border-[#18181b] p-6 text-center text-white shadow-xl transition active:scale-[0.99] ${
+            !peekOpen
+              ? 'bg-[#18181b] hover:bg-zinc-900'
+              : impostorRole?.isImpostor
+                ? 'bg-gradient-to-br from-rose-600 to-red-900'
+                : 'bg-gradient-to-br from-emerald-600 to-teal-800'
+          }`}
+        >
+          {!peekOpen ? (
+            <div className="space-y-1.5 py-2">
+              <Eye size={30} className="mx-auto text-amber-300" />
+              <div className="font-display text-2xl font-bold">Tap to Peek at Your Role</div>
+              <div className="text-[11px] font-semibold text-zinc-400">Hidden so nobody else can see · Auto-hides after 4s</div>
+            </div>
+          ) : impostorRole?.isImpostor ? (
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-widest text-amber-200">
+                <EyeOff size={13} /> Hiding in {peekSecs}s · Tap to Hide
+              </div>
+              <div className="font-display text-3xl font-black sm:text-4xl">YOU ARE THE IMPOSTOR</div>
+              <div className="text-xs text-rose-100">
+                {impostorRole.hint ? <>Vague hint: <strong>{impostorRole.hint}</strong></> : 'No hint mode — listen closely and blend in!'}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-widest text-amber-200">
+                <EyeOff size={13} /> Hiding in {peekSecs}s · Tap to Hide
+              </div>
+              <div className="text-[11px] uppercase tracking-widest text-emerald-200">Secret Location (Don&apos;t say it!)</div>
+              <div className="font-display text-3xl font-black sm:text-4xl">{impostorRole?.place || '…'}</div>
+            </div>
+          )}
+        </button>
+      )}
+
+      {/* Per-Round Vote Tally Screen */}
+      {gs.phase === 'round_result' && lr && (
+        <div className="space-y-3 rounded-2xl border-2 border-black/15 bg-white p-5 text-center shadow-sm">
+          <div className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Round {lr.round} Vote Result</div>
+          <div className="font-display text-2xl font-black text-[#18181b]">
+            {lr.outcome === 'ejected'
+              ? `${lr.ejectedName} was ejected — ${lr.ejectedRole === 'impostor' ? 'IMPOSTOR! 😈' : 'INNOCENT CREW 😬'}`
+              : lr.outcome === 'tie' ? 'Vote Tied — Nobody Ejected!' : 'Skipped — Nobody Ejected!'}
+          </div>
+          <div className="flex flex-wrap justify-center gap-2 text-xs">
+            {Object.entries(lr.counts || {}).map(([id, cnt]) => {
+              const pl = room.players.find((x) => x.id === id);
+              return (
+                <span key={id} className="rounded-full bg-zinc-100 px-3 py-1 font-bold">
+                  {pl?.avatar} {pl?.name || 'Player'}: {cnt}
+                </span>
+              );
+            })}
+            {lr.skips > 0 && <span className="rounded-full bg-amber-100 px-3 py-1 font-bold text-amber-900">Skip: {lr.skips}</span>}
+          </div>
+          <button
+            type="button"
+            onClick={() => send({ type: 'impostor_continue' })}
+            className="rounded-full bg-[#18181b] px-6 py-2.5 text-xs font-bold text-white"
+          >
+            Start Round {(gs.round || 1) + 1}/{cfg.maxRounds} →
+          </button>
+        </div>
+      )}
+
+      {/* Per-Round Voting Grid */}
+      {gs.phase === 'discuss' && (
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-zinc-600">
+            <span className="uppercase tracking-wider">
+              {amAlive ? `Vote Round ${gs.round || 1} (${votedCount}/${aliveOnline.length} voted)` : '👻 You were ejected — spectating'}
+            </span>
+            {eliminatedIds.length > 0 && (
+              <span className="text-[11px] font-semibold text-zinc-400">
+                Out: {eliminatedIds.map((id) => room.players.find((p) => p.id === id)?.name).filter(Boolean).join(', ')}
+              </span>
+            )}
+          </div>
+
+          {amAlive && (
+            <>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {orderedVotePlayers.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => { sfx.move(); send({ type: 'impostor_vote', targetId: p.id }); }}
+                    className={`rounded-xl border-2 p-3 text-xs font-bold transition active:scale-95 ${
+                      myVote === p.id ? 'border-rose-500 bg-rose-50 text-rose-900 shadow-sm' : 'border-black/10 bg-white hover:border-rose-300'
+                    }`}
+                  >
+                    {p.avatar} {p.name}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => { sfx.move(); send({ type: 'impostor_vote', targetId: 'skip' }); }}
+                  className={`rounded-xl border-2 p-3 text-xs font-bold transition active:scale-95 ${
+                    myVote === 'skip' ? 'border-amber-500 bg-amber-50 text-amber-900' : 'border-dashed border-black/20 bg-zinc-50 text-zinc-600'
+                  }`}
+                >
+                  ⏭ Skip Vote
+                </button>
+              </div>
+            </>
+          )}
+
+          {isHost && (
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => send({ type: 'impostor_end_round' })} className="rounded-full border border-black/15 bg-white px-4 py-1.5 text-xs font-bold text-zinc-700">
+                End Vote Now
+              </button>
+              <button type="button" onClick={() => send({ type: 'impostor_reveal' })} className="rounded-full border border-rose-200 bg-rose-50 px-4 py-1.5 text-xs font-semibold text-rose-700">
+                End Match &amp; Reveal
+              </button>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );
