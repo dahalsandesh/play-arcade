@@ -37,10 +37,12 @@ import {
   TwoTruthsGame,
   WavelengthGame,
 } from '../games/CoupleGamesMore.jsx';
+import GameKartRace from '../games/GameKartRace.jsx';
 import { CheckersGame } from '../games/GameCheckers.jsx';
 import { FinishSentenceGame, WhoIsMoreGame } from '../games/ViralCoupleGames.jsx';
 import { DeepTalksGame, NeverHaveIEverGame, TruthOrDareGame } from '../games/SocialConversationGames.jsx';
 const GameRoadRash = lazy(() => import('../games/GameRoadRash.jsx'));
+const GameTankWar3D = lazy(() => import('../games/GameTankWar3D.jsx'));
 const LoveMatch3DGame = lazy(() => import('../games/ThreeSocialGames.jsx').then((m) => ({ default: m.LoveMatch3DGame })));
 const Dice3DGame = lazy(() => import('../games/ThreeSocialGames.jsx').then((m) => ({ default: m.Dice3DGame })));
 const Wheel3DGame = lazy(() => import('../games/ThreeSocialGames.jsx').then((m) => ({ default: m.Wheel3DGame })));
@@ -63,12 +65,14 @@ const REACTIONS = [
 const MOOD_LIST = ['', '💕 Date night', '☕ Chai time', '🔥 Competitive', '😂 Chaotic', '🎧 Vibing', '😴 Cozy', '✨ Hype'];
 
 const ALL_ROOM_GAMES = [
-  { id: 'rash', title: 'Nitro Rash 3D', img: '/games/mp-rash.svg', min: 1, max: 20, tag: '20P', cat: 'action' },
-  { id: 'arena', title: 'Arena Blaster', img: '/games/mp-arena.svg', min: 1, max: 20, tag: '20P', cat: 'action' },
+  { id: 'tankwar', title: 'Tank War 3D', img: '/games/mp-tankwar.svg', min: 1, max: 20, tag: 'WAR 3D', cat: 'racewar' },
+  { id: 'kartrace', title: 'Turbo Drift', img: '/games/mp-kartrace.svg', min: 1, max: 20, tag: 'RACE', cat: 'racewar' },
+  { id: 'rash', title: 'Nitro Rash 3D', img: '/games/mp-rash.svg', min: 1, max: 20, tag: '20P', cat: 'racewar' },
+  { id: 'arena', title: 'Arena Blaster', img: '/games/mp-arena.svg', min: 1, max: 20, tag: '20P', cat: 'racewar' },
+  { id: 'tug', title: 'Tug-of-War', img: '/games/mp-tug.svg', min: 2, max: 30, tag: 'Teams', cat: 'racewar' },
+  { id: 'typing', title: 'Typing Race', img: '/games/mp-typing.svg', min: 1, max: 30, tag: 'PC', desktopOnly: true, cat: 'racewar' },
   { id: 'nblitz', title: 'Number Blitz', img: '/games/mp-nblitz.svg', min: 1, max: 30, tag: '30P', cat: 'party' },
   { id: 'likely', title: 'Most Likely To', img: '/games/mp-likely.svg', min: 2, max: 30, tag: '30P', cat: 'party' },
-  { id: 'typing', title: 'Typing Race', img: '/games/mp-typing.svg', min: 1, max: 30, tag: 'PC', desktopOnly: true, cat: 'action' },
-  { id: 'tug', title: 'Tug-of-War', img: '/games/mp-tug.svg', min: 2, max: 30, tag: 'Teams', cat: 'party' },
   { id: 'impostor', title: 'Impostor', img: '/games/mp-impostor.svg', min: 3, max: 25, tag: '3+', cat: 'party' },
   { id: 'bomb', title: 'Bomb Pass', img: '/games/mp-bomb.svg', min: 2, max: 20, tag: '20P', cat: 'party' },
   { id: 'buzzer', title: 'Buzzer Blitz', img: '/games/mp-buzzer.svg', min: 2, max: 30, tag: '30P', cat: 'party' },
@@ -103,10 +107,11 @@ const ALL_ROOM_GAMES = [
 
 const ROOM_CATS = [
   ['all', 'All'],
+  ['racewar', '🏎️ Racing & War'],
   ['couple', '💕 Couples'],
   ['duel', '2P Duels'],
   ['party', 'Party'],
-  ['action', 'Action'],
+  ['action', 'Reflex'],
 ];
 
 export default function RoomPage() {
@@ -121,6 +126,7 @@ export default function RoomPage() {
 
   const [room, setRoom] = useState(null);
   const [secretWord, setSecretWord] = useState('');
+  const [wordChoices, setWordChoices] = useState([]);
   const [tabooCard, setTabooCard] = useState(null);
   const [impostorRole, setImpostorRole] = useState(null);
   const [connected, setConnected] = useState(false);
@@ -165,6 +171,8 @@ export default function RoomPage() {
           setRoom(msg);
           if (msg.secretWord) setSecretWord(msg.secretWord);
           else if (msg.game !== 'draw' && msg.game !== 'emoji') setSecretWord('');
+          if (msg.wordChoices) setWordChoices(msg.wordChoices);
+          else if (msg.game !== 'draw' || msg.gameState?.phase !== 'choosing') setWordChoices([]);
           if (msg.tabooCard) setTabooCard(msg.tabooCard);
           else if (msg.game !== 'taboo') setTabooCard(null);
           if (msg.impostorRole) setImpostorRole(msg.impostorRole);
@@ -176,6 +184,16 @@ export default function RoomPage() {
         } else if (msg.type === 'draw_clear') {
           strokesRef.current = [];
           window.dispatchEvent(new CustomEvent('arcade:clear'));
+        } else if (msg.type === 'close_guess') {
+          window.dispatchEvent(new CustomEvent('arcade:close_guess', { detail: msg.text }));
+        } else if (msg.type === 'tank_pos') {
+          window.dispatchEvent(new CustomEvent('arcade:tank_pos', { detail: msg }));
+        } else if (msg.type === 'tank_fire') {
+          window.dispatchEvent(new CustomEvent('arcade:tank_fire', { detail: msg }));
+        } else if (msg.type === 'kart_pos') {
+          window.dispatchEvent(new CustomEvent('arcade:kart_pos', { detail: msg }));
+        } else if (msg.type === 'kart_hazard') {
+          window.dispatchEvent(new CustomEvent('arcade:kart_hazard', { detail: msg }));
         } else if (msg.type === 'arena_sync') {
           window.dispatchEvent(new CustomEvent('arcade:arena_sync', { detail: msg }));
         } else if (msg.type === 'arena_shot') {
@@ -483,6 +501,12 @@ export default function RoomPage() {
             </div>
           )}
 
+          {room?.game === 'tankwar' && (
+            <Suspense fallback={<div className="flex h-80 items-center justify-center rounded-3xl border-4 border-[#18181b] bg-[#0f172a] text-xs font-bold text-lime-300">Loading 3D Tank Arena…</div>}>
+              <GameTankWar3D room={room} pid={profile.id} send={send} />
+            </Suspense>
+          )}
+          {room?.game === 'kartrace' && <GameKartRace room={room} pid={profile.id} send={send} />}
           {room?.game === 'rash' && (
             <Suspense fallback={<div className="flex aspect-[16/10] items-center justify-center rounded-2xl border-2 border-[#18181b] bg-[#111318] text-xs font-bold text-amber-300">Loading 3D Highway Engine…</div>}>
               <GameRoadRash room={room} pid={profile.id} send={send} />
@@ -495,7 +519,7 @@ export default function RoomPage() {
           {room?.game === 'bomb' && <BombGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'buzzer' && <BuzzerGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'bagchal' && <BagchalOnlineGame room={room} pid={profile.id} send={send} />}
-          {room?.game === 'draw' && <DrawGame room={room} pid={profile.id} secretWord={secretWord} send={send} strokesRef={strokesRef} />}
+          {room?.game === 'draw' && <DrawGame room={room} pid={profile.id} secretWord={secretWord} wordChoices={wordChoices} send={send} strokesRef={strokesRef} />}
           {room?.game === 'ttt' && <TttGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'reaction' && <ReactionGame room={room} pid={profile.id} send={send} />}
           {room?.game === 'trivia' && <TriviaGame room={room} pid={profile.id} send={send} />}

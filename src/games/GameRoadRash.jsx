@@ -112,17 +112,25 @@ function createAsphaltTexture() {
   return tex;
 }
 
-function createSkyTexture() {
+const RASH_SKY_PALETTES = {
+  sunset: { stops: ['#1e3a8a', '#3b82f6', '#f97316', '#fbbf24', '#fef3c7'], fog: 0xea9d6a, sun: 0xfde047 },
+  neon: { stops: ['#09061a', '#1e1b4b', '#581c87', '#be185d', '#f472b6'], fog: 0x1e1338, sun: 0xf472b6 },
+  alpine: { stops: ['#0f172a', '#1d4ed8', '#38bdf8', '#bae6fd', '#f8fafc'], fog: 0x93c5fd, sun: 0xfef9c3 },
+  desert: { stops: ['#7c2d12', '#c2410c', '#ea580c', '#fbbf24', '#fef08a'], fog: 0xd97706, sun: 0xfffbeb },
+};
+
+function createSkyTexture(themeKey = 'sunset') {
+  const pal = RASH_SKY_PALETTES[themeKey] || RASH_SKY_PALETTES.sunset;
   const cv = document.createElement('canvas');
   cv.width = 512;
   cv.height = 512;
   const ctx = cv.getContext('2d');
   const g = ctx.createLinearGradient(0, 0, 0, 512);
-  g.addColorStop(0.0, '#1e3a8a');
-  g.addColorStop(0.32, '#3b82f6');
-  g.addColorStop(0.56, '#f97316');
-  g.addColorStop(0.74, '#fbbf24');
-  g.addColorStop(1.0, '#fef3c7');
+  g.addColorStop(0.0, pal.stops[0]);
+  g.addColorStop(0.32, pal.stops[1]);
+  g.addColorStop(0.56, pal.stops[2]);
+  g.addColorStop(0.74, pal.stops[3]);
+  g.addColorStop(1.0, pal.stops[4]);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 512, 512);
 
@@ -725,24 +733,26 @@ export default function GameRoadRash({ room, pid, send }) {
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
+    const themeKey = RASH_SKY_PALETTES[gs.theme] ? gs.theme : 'sunset';
+    const pal = RASH_SKY_PALETTES[themeKey];
     const scene = new THREE.Scene();
-    const skyTex = createSkyTexture();
+    const skyTex = createSkyTexture(themeKey);
     scene.background = skyTex;
-    scene.fog = new THREE.FogExp2(0xea9d6a, 0.0044);
+    scene.fog = new THREE.FogExp2(pal.fog, themeKey === 'alpine' ? 0.0052 : 0.0044);
 
     const camera = new THREE.PerspectiveCamera(62, (container.clientWidth || 640) / (container.clientHeight || 400), 0.2, 420);
 
-    // Golden-hour lighting
-    const hemi = new THREE.HemisphereLight(0xffe7ba, 0x3b3d4a, 0.95);
+    // Theme-matched lighting
+    const hemi = new THREE.HemisphereLight(0xffe7ba, 0x3b3d4a, themeKey === 'neon' ? 0.72 : 0.95);
     scene.add(hemi);
-    const sunLight = new THREE.DirectionalLight(0xfff1c9, 1.55);
+    const sunLight = new THREE.DirectionalLight(0xfff1c9, themeKey === 'neon' ? 1.15 : 1.55);
     sunLight.position.set(22, 34, -40);
     scene.add(sunLight);
 
     // Glowing horizon sun disc
     const sunDisc = new THREE.Mesh(
       new THREE.CircleGeometry(36, 32),
-      new THREE.MeshBasicMaterial({ color: 0xfde047, fog: false })
+      new THREE.MeshBasicMaterial({ color: pal.sun, fog: false })
     );
     scene.add(sunDisc);
 
@@ -1240,7 +1250,7 @@ export default function GameRoadRash({ room, pid, send }) {
       skyTex.dispose();
       renderer.dispose();
     };
-  }, [seed, trackLen]);
+  }, [seed, trackLen, gs.theme]);
 
   const progressPct = Math.min(100, (hud.dist / trackLen) * 100);
   const finishedNames = (gs.finishOrder || []).map((id) => players.find((p) => p.id === id)?.name || 'Rider');

@@ -27,6 +27,8 @@ const SOLO_GAMES = [
 ];
 
 const MULTI_GAMES = [
+  { id: 'tankwar', title: 'Tank War 3D', img: '/games/mp-tankwar.svg', tag: 'WAR 3D', group: 'party' },
+  { id: 'kartrace', title: 'Turbo Drift', img: '/games/mp-kartrace.svg', tag: 'RACE', group: 'party' },
   { id: 'rash', title: 'Nitro Rash 3D', img: '/games/mp-rash.svg', tag: '20P', group: 'party' },
   { id: 'nblitz', title: 'Number Blitz', img: '/games/mp-nblitz.svg', tag: '30P', group: 'party' },
   { id: 'likely', title: 'Most Likely To', img: '/games/mp-likely.svg', tag: '30P', group: 'party' },

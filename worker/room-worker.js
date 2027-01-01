@@ -20,7 +20,37 @@ const DRAW_WORDS = [
   'Rainbow', 'Cloud', 'Tornado', 'Campfire', 'Tent', 'Igloo', 'Cabin', 'Boat',
   'Train', 'Ambulance', 'Subway', 'Airplane', 'Parachute', 'Skate', 'Surfboard', 'Helmet',
   'Shield', 'Sword', 'Dice', 'Chess', 'Microphone', 'Drum', 'Violin', 'Joystick',
+  'Dragon', 'Robot', 'Ninja', 'Pirate', 'Mermaid', 'Astronaut', 'Vampire', 'Ghost',
+  'Unicorn', 'Butterfly', 'Peacock', 'Shark', 'Whale', 'Turtle', 'Flamingo', 'Giraffe',
+  'Kangaroo', 'Hedgehog', 'Squirrel', 'Crocodile', 'Flute', 'Piano', 'Saxophone', 'Trumpet',
+  'Satellite', 'Meteor', 'Saturn', 'Galaxy', 'Scooter', 'Tank', 'Jetpack', 'Sailboat',
+  'Hotdog', 'Croissant', 'Waffle', 'Taco', 'Pretzel', 'Coconut', 'Watermelon', 'Broccoli',
+  'Fountain', 'Hammock', 'Treehouse', 'Ferris Wheel', 'Rollercoaster', 'Trampoline', 'Treadmill', 'Binoculars',
+  'Snowflake', 'Lightning', 'Bonfire', 'Fireworks', 'Cupid', 'Ring', 'Bouquet', 'Letter',
+  'Kite', 'Boomerang', 'Bowtie', 'Sunglass', 'Scarf', 'Boots', 'Tuxedo', 'Handbag',
 ];
+
+function isCloseGuess(a, b) {
+  const s = String(a || '').toLowerCase().trim();
+  const t = String(b || '').toLowerCase().trim();
+  if (!s || !t || s === t || Math.abs(s.length - t.length) > 1) return false;
+  let diffs = 0; let i = 0; let j = 0;
+  while (i < s.length && j < t.length) {
+    if (s[i] === t[j]) { i += 1; j += 1; }
+    else {
+      diffs += 1;
+      if (diffs > 1) return false;
+      if (s.length > t.length) i += 1;
+      else if (t.length > s.length) j += 1;
+      else { i += 1; j += 1; }
+    }
+  }
+  return diffs + (s.length - i) + (t.length - j) === 1;
+}
+
+const RASH_THEMES = ['sunset', 'neon', 'alpine', 'desert'];
+const TANK_THEMES = ['canyon', 'neon', 'snow', 'desert'];
+const KART_CIRCUITS = ['kathmandu', 'neon', 'emerald', 'sunset'];
 
 const TYPING_PROMPTS = [
   'Production deployed cleanly on Friday afternoon and nobody had to roll back.',
@@ -223,7 +253,7 @@ const VALID_GAMES = new Set([
   'wyr', 'knowme', 'dots', 'likely', 'nblitz',
   'wavelength', 'hockey', 'ttal', 'checkers', 'whois', 'finish',
   'truthdare', 'deeptalk', 'never', 'lovematch', 'dice3d', 'wheel3d',
-  'taboo',
+  'taboo', 'tankwar', 'kartrace',
 ]);
 
 const TABOO_CARDS = [
@@ -813,15 +843,18 @@ export class GameRoom {
       speaking: Boolean(p.speaking),
     }));
     const gs = { ...this.gameState };
-    if (this.game === 'draw' && gs.word) {
-      const rev = new Set(gs.revealedIdxs || []);
-      gs.wordHint = gs.word
-        .split('')
-        .map((ch, i) => (/[A-Za-z]/.test(ch) ? (rev.has(i) ? ch.toUpperCase() : '_') : ch))
-        .join(' ')
-        .trim();
-      gs.wordLen = gs.word.length;
-      delete gs.word;
+    if (this.game === 'draw') {
+      if (gs.phase === 'drawing' && gs.word) {
+        const rev = new Set(gs.revealedIdxs || []);
+        gs.wordHint = gs.word
+          .split('')
+          .map((ch, i) => (/[A-Za-z]/.test(ch) ? (rev.has(i) ? ch.toUpperCase() : '_') : ch))
+          .join(' ')
+          .trim();
+        gs.wordLen = gs.word.length;
+        delete gs.word;
+      }
+      delete gs.wordChoices;
     }
     if (this.game === 'taboo' && gs.phase === 'playing') {
       gs.wordLen = String(gs.word || '').length;
@@ -853,8 +886,9 @@ export class GameRoom {
     const base = this.publicState();
     for (const [ws, pid] of this.sessions.entries()) {
       const payload = { type: 'state', ...base };
-      if (this.game === 'draw' && this.gameState.drawerId === pid && this.gameState.word) {
-        payload.secretWord = this.gameState.word;
+      if (this.game === 'draw' && this.gameState.drawerId === pid) {
+        if (this.gameState.phase === 'drawing' && this.gameState.word) payload.secretWord = this.gameState.word;
+        if (this.gameState.phase === 'choosing' && this.gameState.wordChoices) payload.wordChoices = this.gameState.wordChoices;
       }
       if (this.game === 'emoji' && this.gameState.giverId === pid && this.gameState.word) {
         payload.secretWord = this.gameState.word;
@@ -987,16 +1021,54 @@ export class GameRoom {
           color: ARENA_COLORS[i % ARENA_COLORS.length],
         };
       });
+      const theme = this.drawUnique('rash_theme', RASH_THEMES) || 'sunset';
+      const trackLen = 3600 + Math.floor(Math.random() * 1300);
       this.gameState = {
         phase: 'racing',
-        trackLen: 4200,
+        trackLen,
+        theme,
         seed: Math.floor(Math.random() * 99999),
         racers,
         finishOrder: [],
-        lastEvent: 'RACE ON! Punch & kick nearby riders!',
+        lastEvent: `RACE ON (${theme.toUpperCase()})! Punch & kick rivals to the finish!`,
         round: (this.gameState.round || 0) + 1,
       };
-      this.addSystemMsg('🏍️ Nitro Rash started! Punch & kick rivals to the finish!');
+      this.addSystemMsg(`🏍️ Nitro Rash (${theme.toUpperCase()}) started! Punch & kick rivals!`);
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'tankwar') {
+      const theme = this.drawUnique('tank_theme', TANK_THEMES) || 'canyon';
+      const kills = {};
+      online.forEach((p) => { kills[p.id] = 0; });
+      this.gameState = {
+        phase: 'playing',
+        theme,
+        seed: Math.floor(Math.random() * 999999),
+        kills,
+        round: (this.gameState.round || 0) + 1,
+        endsAt: Date.now() + 120000,
+        lastEvent: `⚔️ Tank War (${theme.toUpperCase()}) — Destroy rivals & AI tanks!`,
+      };
+      this.addSystemMsg(`🪖 Tank War 3D (${theme.toUpperCase()}) started!`);
+      this.broadcastState();
+      return;
+    }
+
+    if (game === 'kartrace') {
+      const circuit = this.drawUnique('kart_circuit', KART_CIRCUITS) || 'kathmandu';
+      const laps = Math.random() < 0.5 ? 2 : 3;
+      this.gameState = {
+        phase: 'racing',
+        circuit,
+        laps,
+        seed: Math.floor(Math.random() * 999999),
+        finishOrder: [],
+        round: (this.gameState.round || 0) + 1,
+        lastEvent: `🏎️ ${circuit.toUpperCase()} · ${laps} Laps!`,
+      };
+      this.addSystemMsg(`🏎️ Turbo Drift (${circuit.toUpperCase()}, ${laps} laps) started!`);
       this.broadcastState();
       return;
     }
@@ -1273,12 +1345,37 @@ export class GameRoom {
 
   startDrawRound(drawerId) {
     this.clearTimers();
-    const word = this.drawUnique('draw', DRAW_WORDS) || randFrom(DRAW_WORDS);
+    const choices = [
+      this.drawUnique('draw', DRAW_WORDS),
+      this.drawUnique('draw', DRAW_WORDS),
+      this.drawUnique('draw', DRAW_WORDS),
+    ].filter(Boolean);
+    const uniqueChoices = [...new Set(choices)];
+    while (uniqueChoices.length < 3) uniqueChoices.push(randFrom(DRAW_WORDS));
+    const round = (this.gameState.round || 0) + 1;
     this.gameState = {
-      drawerId, word, strokes: [], guessedIds: [], revealedIdxs: [],
-      phase: 'drawing', endsAt: Date.now() + 65000, lastWord: '',
+      drawerId, word: '', wordChoices: uniqueChoices, strokes: [], guessedIds: [], revealedIdxs: [],
+      phase: 'choosing', round, endsAt: Date.now() + 12000, lastWord: '',
     };
-    this.addSystemMsg(`${this.players.get(drawerId)?.name || 'Player'} is drawing!`);
+    this.addSystemMsg(`🎨 ${this.players.get(drawerId)?.name || 'Player'} is picking a word…`);
+    this.broadcastState();
+    this.timers.push(setTimeout(() => {
+      if (this.game === 'draw' && this.gameState.phase === 'choosing' && this.gameState.round === round) {
+        this.lockDrawWord(uniqueChoices[0]);
+      }
+    }, 12000));
+  }
+
+  lockDrawWord(word) {
+    this.clearTimers();
+    const gs = this.gameState;
+    gs.word = word;
+    gs.wordChoices = [];
+    gs.strokes = [];
+    gs.guessedIds = [];
+    gs.revealedIdxs = [];
+    gs.phase = 'drawing';
+    gs.endsAt = Date.now() + 75000;
     this.broadcastState();
     const revealOneLetter = () => {
       if (this.game !== 'draw' || this.gameState.phase !== 'drawing' || this.gameState.word !== word) return;
@@ -1293,15 +1390,15 @@ export class GameRoom {
         this.broadcastState();
       }
     };
-    this.timers.push(setTimeout(revealOneLetter, 30000));
-    this.timers.push(setTimeout(revealOneLetter, 47000));
+    this.timers.push(setTimeout(revealOneLetter, 28000));
+    this.timers.push(setTimeout(revealOneLetter, 52000));
     this.timers.push(setTimeout(() => {
       if (this.game === 'draw' && this.gameState.phase === 'drawing' && this.gameState.word === word) {
         this.gameState.lastWord = this.gameState.word;
         this.gameState.phase = 'reveal';
         this.broadcastState();
       }
-    }, 65000));
+    }, 75000));
   }
 
   spawnNextTarget(scores, lastHit = '') {
@@ -1608,8 +1705,9 @@ export class GameRoom {
       const text = String(msg.text || '').trim().slice(0, 120);
       if (!text) return;
       if (this.game === 'draw' && this.gameState.phase === 'drawing' && pid !== this.gameState.drawerId && !this.gameState.guessedIds.includes(pid)) {
-        if (text.toLowerCase() === String(this.gameState.word || '').toLowerCase()) {
-          const bonus = Math.max(50, Math.round((this.gameState.endsAt - Date.now()) / 500));
+        const target = String(this.gameState.word || '');
+        if (text.toLowerCase() === target.toLowerCase()) {
+          const bonus = Math.max(50, Math.round((this.gameState.endsAt - Date.now()) / 420));
           p.score += bonus;
           const drawer = this.players.get(this.gameState.drawerId);
           if (drawer) drawer.score += 35;
@@ -1622,6 +1720,9 @@ export class GameRoom {
             this.gameState.phase = 'reveal';
           }
           this.broadcastState();
+          return;
+        } else if (isCloseGuess(text, target)) {
+          this.send(ws, { type: 'close_guess', text });
           return;
         }
       }
@@ -2791,13 +2892,16 @@ export class GameRoom {
       return;
     }
 
-    // --- DRAW & GUESS ---
+    // --- DRAW & GUESS (Skribbl.io Style — 100% Client Canvas Work) ---
     if (this.game === 'draw') {
-      if (msg.type === 'draw_stroke' && pid === this.gameState.drawerId && this.gameState.phase === 'drawing') {
+      if (msg.type === 'draw_choose' && pid === this.gameState.drawerId && this.gameState.phase === 'choosing') {
+        const picked = (this.gameState.wordChoices || []).find((w) => w === msg.word);
+        if (picked) this.lockDrawWord(picked);
+      } else if (msg.type === 'draw_stroke' && pid === this.gameState.drawerId && this.gameState.phase === 'drawing') {
         const st = msg.stroke;
-        if (st && Array.isArray(st.pts) && st.pts.length <= 200) {
+        if (st && (st.t === 'f' || (Array.isArray(st.pts) && st.pts.length <= 200))) {
           this.gameState.strokes.push(st);
-          if (this.gameState.strokes.length > 250) this.gameState.strokes.shift();
+          if (this.gameState.strokes.length > 260) this.gameState.strokes.shift();
           this.broadcast({ type: 'draw_stroke', stroke: st });
         }
       } else if (msg.type === 'draw_undo' && pid === this.gameState.drawerId && this.gameState.phase === 'drawing') {
@@ -2808,8 +2912,8 @@ export class GameRoom {
       } else if (msg.type === 'draw_clear' && pid === this.gameState.drawerId) {
         this.gameState.strokes = [];
         this.broadcast({ type: 'draw_clear' });
-      } else if (msg.type === 'draw_skip' && (pid === this.gameState.drawerId || pid === this.hostId) && this.gameState.phase === 'drawing') {
-        this.addSystemMsg(`${p.name} skipped to a fresh word!`);
+      } else if (msg.type === 'draw_skip' && (pid === this.gameState.drawerId || pid === this.hostId) && (this.gameState.phase === 'drawing' || this.gameState.phase === 'choosing')) {
+        this.addSystemMsg(`${p.name} skipped to fresh choices!`);
         this.startDrawRound(this.gameState.drawerId);
       } else if (msg.type === 'draw_next') {
         const online = this.connectedPlayers();
@@ -2817,6 +2921,60 @@ export class GameRoom {
         const idx = online.findIndex((x) => x.id === this.gameState.drawerId);
         const nextDrawer = online[(idx + 1) % online.length];
         this.startDrawRound(nextDrawer.id);
+      }
+      return;
+    }
+
+    // --- TANK WAR 3D (Ultra-Light Relay: 100% Physics & 3D on Client!) ---
+    if (this.game === 'tankwar') {
+      const gs = this.gameState;
+      if (msg.type === 'tank_pos') {
+        this.broadcast({
+          type: 'tank_pos', id: pid, name: p.name, avatar: p.avatar,
+          x: Number(msg.x) || 0, z: Number(msg.z) || 0,
+          rot: Number(msg.rot) || 0, turret: Number(msg.turret) || 0, hp: Number(msg.hp) || 100,
+        });
+      } else if (msg.type === 'tank_fire') {
+        this.broadcast({
+          type: 'tank_fire', id: pid,
+          x: Number(msg.x) || 0, z: Number(msg.z) || 0,
+          vx: Number(msg.vx) || 0, vz: Number(msg.vz) || 0, kind: String(msg.kind || 'std').slice(0, 8),
+        });
+      } else if (msg.type === 'tank_kill') {
+        gs.kills[pid] = (gs.kills[pid] || 0) + 1;
+        p.score += 50;
+        const victimName = String(msg.victim || 'Enemy').slice(0, 20);
+        gs.lastEvent = `💥 ${p.name} destroyed ${victimName}!`;
+        this.broadcast({ type: 'tank_kill', id: pid, victim: victimName, lastEvent: gs.lastEvent });
+        this.broadcastState();
+      } else if (msg.type === 'tank_next') {
+        this.startGame('tankwar');
+      }
+      return;
+    }
+
+    // --- TURBO DRIFT RACE (Ultra-Light Relay: 100% Physics & AI Karts on Client!) ---
+    if (this.game === 'kartrace') {
+      const gs = this.gameState;
+      if (msg.type === 'kart_pos') {
+        this.broadcast({
+          type: 'kart_pos', id: pid, name: p.name, avatar: p.avatar,
+          x: Number(msg.x) || 0, y: Number(msg.y) || 0, a: Number(msg.a) || 0,
+          lap: Number(msg.lap) || 1, prog: Number(msg.prog) || 0,
+        });
+      } else if (msg.type === 'kart_hazard') {
+        this.broadcast({ type: 'kart_hazard', id: pid, kind: msg.kind === 'zap' ? 'zap' : 'banana', x: Number(msg.x) || 0, y: Number(msg.y) || 0 });
+      } else if (msg.type === 'kart_finish' && !gs.finishOrder.includes(pid)) {
+        gs.finishOrder.push(pid);
+        const rank = gs.finishOrder.length;
+        const pts = rank === 1 ? 150 : rank === 2 ? 100 : rank === 3 ? 65 : 35;
+        p.score += pts;
+        if (rank === 1) p.wins += 1;
+        gs.lastEvent = `🏁 ${p.name} finished #${rank}! (+${pts})`;
+        this.addSystemMsg(gs.lastEvent);
+        this.broadcastState();
+      } else if (msg.type === 'kart_next') {
+        this.startGame('kartrace');
       }
       return;
     }
@@ -2998,7 +3156,7 @@ export class GameRoom {
           this.gameState.giverId = remaining[0].id;
           this.addSystemMsg(`${remaining[0].name} took over Emoji clues!`);
         }
-        if (this.game === 'draw' && this.gameState.drawerId === pid && this.gameState.phase === 'drawing' && remaining.length) {
+        if (this.game === 'draw' && this.gameState.drawerId === pid && (this.gameState.phase === 'drawing' || this.gameState.phase === 'choosing') && remaining.length) {
           this.gameState.drawerId = remaining[0].id;
           this.addSystemMsg(`${remaining[0].name} took over drawing!`);
         }

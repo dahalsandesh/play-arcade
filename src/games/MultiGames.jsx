@@ -1,75 +1,128 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Eraser, SkipForward, Trash2, Trophy, Undo2 } from 'lucide-react';
+import { Eraser, PaintBucket, SkipForward, Trash2, Trophy, Undo2 } from 'lucide-react';
 import { sfx } from '../lib/sfx.js';
+import { fireConfetti } from '../lib/confetti.js';
 
-export function DrawGame({ room, pid, secretWord, send, strokesRef }) {
+// Pure client-side BFS canvas flood fill (keeps Cloudflare Worker payload ~30 bytes!)
+function hexToRgb(hex) {
+  const clean = String(hex || '#18181b').replace('#', '');
+  const n = parseInt(clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function floodFillCanvas(ctx, w, h, sx, sy, hexColor) {
+  const x0 = Math.max(0, Math.min(w - 1, Math.round(sx)));
+  const y0 = Math.max(0, Math.min(h - 1, Math.round(sy)));
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  const idx0 = (y0 * w + x0) * 4;
+  const tr = d[idx0]; const tg = d[idx0 + 1]; const tb = d[idx0 + 2];
+  const [fr, fg, fb] = hexToRgb(hexColor);
+  if (Math.abs(tr - fr) < 10 && Math.abs(tg - fg) < 10 && Math.abs(tb - fb) < 10) return;
+
+  const tol = 36;
+  const match = (i) =>
+    Math.abs(d[i] - tr) <= tol && Math.abs(d[i + 1] - tg) <= tol && Math.abs(d[i + 2] - tb) <= tol;
+
+  const stack = [x0, y0];
+  const seen = new Uint8Array(w * h);
+  while (stack.length) {
+    const y = stack.pop();
+    const x = stack.pop();
+    if (x < 0 || x >= w || y < 0 || y >= h) continue;
+    const p = y * w + x;
+    if (seen[p]) continue;
+    const i = p * 4;
+    if (!match(i)) continue;
+    seen[p] = 1;
+    d[i] = fr; d[i + 1] = fg; d[i + 2] = fb; d[i + 3] = 255;
+    stack.push(x + 1, y, x - 1, y, x, y + 1, x, y - 1);
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function applyStrokeOp(ctx, cv, st) {
+  if (!st) return;
+  if (st.t === 'f') {
+    floodFillCanvas(ctx, cv.width, cv.height, st.x, st.y, st.c || '#18181b');
+    return;
+  }
+  if (!st.pts?.length) return;
+  ctx.strokeStyle = st.color || '#18181b';
+  ctx.lineWidth = st.size || 4;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  st.pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+  ctx.stroke();
+}
+
+export function DrawGame({ room, pid, secretWord, wordChoices = [], send, strokesRef }) {
   const gs = room.gameState || {};
   const isDrawer = gs.drawerId === pid;
   const canvasRef = useRef(null);
   const drawingRef = useRef(false);
   const currPts = useRef([]);
   const [color, setColor] = useState('#18181b');
-  const [size, setSize] = useState(4);
+  const [size, setSize] = useState(5);
+  const [tool, setTool] = useState('brush'); // 'brush' | 'fill'
   const [guess, setGuess] = useState('');
-  const [secsLeft, setSecsLeft] = useState(65);
+  const [closeNote, setCloseNote] = useState('');
+  const [secsLeft, setSecsLeft] = useState(75);
 
   const drawerName = room.players.find((p) => p.id === gs.drawerId)?.name || 'Player';
   const alreadyGuessed = (gs.guessedIds || []).includes(pid);
+  const maxSecs = gs.phase === 'choosing' ? 12 : 75;
 
   useEffect(() => {
     const id = setInterval(() => {
-      if (gs.phase === 'drawing' && gs.endsAt) {
+      if ((gs.phase === 'drawing' || gs.phase === 'choosing') && gs.endsAt) {
         setSecsLeft(Math.max(0, Math.ceil((gs.endsAt - Date.now()) / 1000)));
       }
-    }, 300);
+    }, 250);
     return () => clearInterval(id);
   }, [gs.phase, gs.endsAt]);
 
-  // Redraw full stroke history on room change
+  useEffect(() => {
+    if (gs.phase === 'reveal' && (gs.guessedIds || []).length > 0) {
+      sfx.win();
+      fireConfetti({ particleCount: 45 });
+    }
+  }, [gs.phase]);
+
+  // Redraw full stroke/fill history on room state update
   useEffect(() => {
     const cv = canvasRef.current;
     if (!cv) return;
-    const ctx = cv.getContext('2d');
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, cv.width, cv.height);
     const list = gs.strokes || strokesRef.current || [];
-    for (const st of list) {
-      if (!st?.pts?.length) continue;
-      ctx.strokeStyle = st.color || '#18181b';
-      ctx.lineWidth = st.size || 4;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      st.pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
-      ctx.stroke();
-    }
+    for (const st of list) applyStrokeOp(ctx, cv, st);
   }, [gs.strokes, gs.drawerId, gs.phase, strokesRef]);
 
-  // Subscribe to live stroke events attached to canvas element
+  // Subscribe to live stroke/fill & close-guess events
   useEffect(() => {
     const cv = canvasRef.current;
     if (!cv) return undefined;
-    const onStroke = (e) => {
-      const st = e.detail;
-      const ctx = cv.getContext('2d');
-      ctx.strokeStyle = st.color || '#18181b';
-      ctx.lineWidth = st.size || 4;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      st.pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
-      ctx.stroke();
-    };
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    const onStroke = (e) => applyStrokeOp(ctx, cv, e.detail);
     const onClear = () => {
-      const ctx = cv.getContext('2d');
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, cv.width, cv.height);
     };
+    const onClose = (e) => {
+      sfx.pop();
+      setCloseNote(`"${e.detail}" is SO close!`);
+      setTimeout(() => setCloseNote(''), 2500);
+    };
     window.addEventListener('arcade:stroke', onStroke);
     window.addEventListener('arcade:clear', onClear);
+    window.addEventListener('arcade:close_guess', onClose);
     return () => {
       window.removeEventListener('arcade:stroke', onStroke);
       window.removeEventListener('arcade:clear', onClear);
+      window.removeEventListener('arcade:close_guess', onClose);
     };
   }, []);
 
@@ -84,8 +137,16 @@ export function DrawGame({ room, pid, secretWord, send, strokesRef }) {
   const startDraw = (e) => {
     if (!isDrawer || gs.phase !== 'drawing') return;
     e.preventDefault();
+    const pt = getPt(e);
+    if (tool === 'fill') {
+      const op = { t: 'f', x: Math.round(pt[0]), y: Math.round(pt[1]), c: color };
+      applyStrokeOp(canvasRef.current.getContext('2d', { willReadFrequently: true }), canvasRef.current, op);
+      sfx.pop();
+      send({ type: 'draw_stroke', stroke: op });
+      return;
+    }
     drawingRef.current = true;
-    currPts.current = [getPt(e)];
+    currPts.current = [pt];
   };
 
   const moveDraw = (e) => {
@@ -98,6 +159,7 @@ export function DrawGame({ room, pid, secretWord, send, strokesRef }) {
     ctx.strokeStyle = color;
     ctx.lineWidth = size;
     ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     ctx.beginPath();
     ctx.moveTo(prev[0], prev[1]);
     ctx.lineTo(pt[0], pt[1]);
@@ -131,14 +193,16 @@ export function DrawGame({ room, pid, secretWord, send, strokesRef }) {
           <div className="text-sm font-bold">
             {gs.phase === 'reveal'
               ? `Word was: ${gs.lastWord}`
-              : isDrawer
-                ? <>Draw: <span className="text-orange-400">{secretWord || '…'}</span></>
-                : <>Guess {drawerName}’s drawing: <span className="font-mono-num tracking-widest text-amber-300">{gs.wordHint}</span> ({gs.wordLen})</>}
+              : gs.phase === 'choosing'
+                ? (isDrawer ? 'Pick 1 of 3 words to draw!' : `${drawerName} is picking a word…`)
+                : isDrawer
+                  ? <>Draw: <span className="text-orange-400">{secretWord || '…'}</span></>
+                  : <>Guess {drawerName}’s drawing: <span className="font-mono-num tracking-widest text-amber-300">{gs.wordHint}</span> ({gs.wordLen})</>}
           </div>
           <div className="flex items-center gap-2">
-            {gs.phase === 'drawing' && (
-              <span className={`font-mono-num rounded-full px-2.5 py-0.5 text-xs font-bold ${secsLeft <= 15 ? 'bg-rose-600 text-white' : 'bg-white/10 text-zinc-100'}`}>
-                {secsLeft}s
+            {(gs.phase === 'drawing' || gs.phase === 'choosing') && (
+              <span className={`font-mono-num rounded-full px-2.5 py-0.5 text-xs font-bold ${secsLeft <= 15 && gs.phase === 'drawing' ? 'bg-rose-600 text-white' : 'bg-white/10 text-zinc-100'}`}>
+                R{gs.round || 1} · {secsLeft}s
               </span>
             )}
             {gs.phase === 'reveal' && (
@@ -148,29 +212,62 @@ export function DrawGame({ room, pid, secretWord, send, strokesRef }) {
             )}
           </div>
         </div>
-        {gs.phase === 'drawing' && (
+        {(gs.phase === 'drawing' || gs.phase === 'choosing') && (
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15">
             <div
-              className={`h-full rounded-full transition-all duration-300 ${secsLeft <= 15 ? 'bg-rose-500' : 'bg-amber-400'}`}
-              style={{ width: `${Math.min(100, (secsLeft / 65) * 100)}%` }}
+              className={`h-full rounded-full transition-all duration-200 ${secsLeft <= 15 && gs.phase === 'drawing' ? 'bg-rose-500' : 'bg-amber-400'}`}
+              style={{ width: `${Math.min(100, (secsLeft / maxSecs) * 100)}%` }}
             />
           </div>
         )}
       </div>
 
-      <canvas
-        ref={canvasRef}
-        width={640}
-        height={380}
-        onMouseDown={startDraw}
-        onMouseMove={moveDraw}
-        onMouseUp={endDraw}
-        onMouseLeave={endDraw}
-        onTouchStart={startDraw}
-        onTouchMove={moveDraw}
-        onTouchEnd={endDraw}
-        className={`h-auto w-full touch-none rounded-2xl border border-black/10 bg-white shadow-sm ${isDrawer && gs.phase === 'drawing' ? 'cursor-crosshair' : ''}`}
-      />
+      {/* Skribbl.io 3-Word Choice Overlay */}
+      <div className="relative">
+        <canvas
+          ref={canvasRef}
+          width={640}
+          height={380}
+          onMouseDown={startDraw}
+          onMouseMove={moveDraw}
+          onMouseUp={endDraw}
+          onMouseLeave={endDraw}
+          onTouchStart={startDraw}
+          onTouchMove={moveDraw}
+          onTouchEnd={endDraw}
+          className={`h-auto w-full touch-none rounded-2xl border-2 border-black/15 bg-white shadow-sm ${isDrawer && gs.phase === 'drawing' ? 'cursor-crosshair' : ''}`}
+        />
+
+        {gs.phase === 'choosing' && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-2xl bg-[#18181b]/90 p-5 text-center text-white backdrop-blur-sm">
+            {isDrawer ? (
+              <>
+                <div className="text-xs font-bold uppercase tracking-widest text-amber-300">Choose Your Word ({secsLeft}s)</div>
+                <div className="flex flex-wrap justify-center gap-2.5">
+                  {(wordChoices.length ? wordChoices : ['Momo', 'Rocket', 'Guitar']).map((w) => (
+                    <button
+                      key={w}
+                      type="button"
+                      onClick={() => { sfx.pop(); send({ type: 'draw_choose', word: w }); }}
+                      className="rounded-2xl border-2 border-white/20 bg-white px-5 py-3 font-display text-lg font-black text-[#18181b] shadow-lg transition hover:-translate-y-0.5 hover:bg-amber-300 active:scale-95"
+                    >
+                      {w}
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <div className="font-display text-2xl font-bold text-amber-200">{drawerName} is choosing a word…</div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {closeNote && (
+        <div className="rounded-xl bg-amber-100 px-3 py-1.5 text-center text-xs font-black text-amber-900">
+          🔥 {closeNote}
+        </div>
+      )}
 
       {isDrawer && gs.phase === 'drawing' ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/10 bg-white p-2.5">
@@ -180,16 +277,24 @@ export function DrawGame({ room, pid, secretWord, send, strokesRef }) {
             ))}
             <button
               type="button"
-              onClick={() => setColor('#ffffff')}
-              className={`inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[10px] font-bold ${color === '#ffffff' ? 'border-black bg-zinc-200' : 'border-black/15 bg-white text-zinc-600'}`}
+              onClick={() => { setColor('#ffffff'); setTool('brush'); }}
+              className={`inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[10px] font-bold ${color === '#ffffff' && tool === 'brush' ? 'border-black bg-zinc-200' : 'border-black/15 bg-white text-zinc-600'}`}
               title="Eraser"
             >
               <Eraser size={11} />
             </button>
+            <button
+              type="button"
+              onClick={() => setTool((t) => (t === 'fill' ? 'brush' : 'fill'))}
+              className={`inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[10px] font-bold ${tool === 'fill' ? 'border-amber-600 bg-amber-300 text-[#18181b]' : 'border-black/15 bg-white text-zinc-600'}`}
+              title="Paint Bucket Fill"
+            >
+              <PaintBucket size={11} /> Fill
+            </button>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            {[[2, 'XS'], [5, 'S'], [10, 'M'], [18, 'L']].map(([s, label]) => (
-              <button key={s} type="button" onClick={() => setSize(s)} className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${size === s ? 'bg-[#18181b] text-white' : 'bg-zinc-100 text-zinc-700'}`}>{label}</button>
+            {[[3, 'XS'], [6, 'S'], [12, 'M'], [22, 'L']].map(([s, label]) => (
+              <button key={s} type="button" onClick={() => { setSize(s); setTool('brush'); }} className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${size === s && tool === 'brush' ? 'bg-[#18181b] text-white' : 'bg-zinc-100 text-zinc-700'}`}>{label}</button>
             ))}
             <button type="button" onClick={() => send({ type: 'draw_undo' })} className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2.5 py-1 text-[11px] font-bold text-zinc-700 hover:bg-zinc-200"><Undo2 size={12} /> Undo</button>
             <button type="button" onClick={() => send({ type: 'draw_skip' })} className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100"><SkipForward size={12} /> Skip</button>
@@ -202,7 +307,7 @@ export function DrawGame({ room, pid, secretWord, send, strokesRef }) {
           <button type="submit" className="rounded-xl bg-orange-500 px-5 text-sm font-bold text-white">Guess</button>
         </form>
       ) : alreadyGuessed ? (
-        <div className="rounded-xl bg-emerald-50 px-4 py-2 text-center text-xs font-bold text-emerald-800">You guessed it! Waiting for others…</div>
+        <div className="rounded-xl bg-emerald-50 px-4 py-2 text-center text-xs font-bold text-emerald-800">🎉 You guessed it! Waiting for others…</div>
       ) : null}
     </div>
   );
